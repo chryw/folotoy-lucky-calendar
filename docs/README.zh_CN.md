@@ -154,9 +154,9 @@ git switch -c feature/my-passport-app
 | 音频 | ES8311，I2S0 全双工 PCM，支持播放、麦克风录音及软件休眠/恢复 | `bsp_audio_*` | PCM 读写为阻塞调用，应放工作任务；codec 休眠前必须停止 PCM I/O；格式切换必须保留 BSP 内的 close/open 流程 |
 | 体感 | Motion 版的 QMI8658A 加速度计与陀螺仪 | [`bsp_motion_*`](../components/bsp/include/bsp_motion.h) | 由一个工作任务按需初始化，确认有连续新样本后再启用体感。标准版无此芯片。 |
 | 电池 | CW2017 的 SOC 与电压读取 | `bsp_battery_*` | 是可缺省能力；读数精度取决于电芯与 profile，不能等同于已标定结果 |
-| Wi-Fi | 按需 2.4 GHz STA 扫描 demo | `main/demo_wifi.c` | 仅扫描；不连接、不存凭证、不验证天线/射频表现 |
-| Bluetooth LE | 按需以 `FoloPassport` 名义做不可连接的 NimBLE 广播 | `main/demo_ble.c` | ESP32-C3 不支持蓝牙经典；射频范围、共存与功耗需实测 |
-| 低功耗 | 两秒浅睡眠与五秒深睡眠，均以 RTC 定时器唤醒 | `main/demo_low_power.c` | 两种模式都强制暂停 ES8311 并回读校验；浅睡眠恢复音频，深睡眠则先暂停 CW2017、释放 I2S/共享 I2C 引脚、休眠并保持 LCD 引脚，唤醒时重启应用；当前 demo 只提供 RTC 定时器唤醒 |
+| Wi-Fi | 2.4 GHz STA 连接，用于 SNTP 对时和 HTTPS 下载黄历数据；凭证保存在 NVS | `main/lc_net.c` | 仅在同步、更新或配网时运行，结束后停止；未验证天线/射频表现 |
+| Bluetooth LE | 以 `BLUFI_FoloPassport` 名义进行 NimBLE BLUFI 配网 | `main/lc_net.c`、`main/lc_blufi_security.c` | 仅在配网页面打开时运行；ESP32-C3 不支持蓝牙经典；射频范围、共存与功耗需实测 |
+| 低功耗 | 空闲后调暗背光，达到设定的息屏时间后深睡眠，按键唤醒 | `main/main.c` | 深睡眠前暂停 ES8311 与 CW2017、释放 I2S/共享 I2C 引脚并保持 LCD 引脚；唤醒时重启应用并吞掉唤醒按键 |
 | 共享总线 | ES8311、CW2017 与可选的 QMI8658A 共用 I2C0 | `bsp_i2c_*` | 所有设备复用 BSP 持有的总线；不能为扫描或新设备再创建同端口总线 |
 | 日志与烧录 | ESP32-C3 原生 USB Serial/JTAG | ESP-IDF console | GPIO18/19 保留给 USB；UART0 默认 TX GPIO21 与背光冲突 |
 

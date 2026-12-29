@@ -99,6 +99,14 @@ run_static_checks() {
             tests/test_key_guard.c -o "${test_dir}/test_key_guard"
         "${test_dir}/test_key_guard"
     fi
+    # Lucky Calendar pure logic: date math, almanac data, navigation, text.
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_lucky_calendar.c main/lc_almanac.c main/lc_calendar.c \
+        main/lc_format.c main/lc_nav.c main/lc_options.c main/lc_text.c \
+        main/lc_text_en.c main/lc_text_zh_hans.c main/lc_text_zh_hant.c \
+        -o "${test_dir}/test_lucky_calendar"
+    "${test_dir}/test_lucky_calendar"
+    PYTHONDONTWRITEBYTECODE=1 python3 tests/test_lucky_calendar_fonts.py
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \
         -o "${test_dir}/test_bsp_display_rounding"

@@ -1,16 +1,28 @@
+# Generated Lucky Calendar fonts (tools/gen_fonts.py), one family per language.
+file(GLOB LC_FONT_SOURCES
+     "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/lucky-calendar/*.c")
+
 idf_component_register(
     SRCS "main.c"
-         "demo_navigation.c"
-         "ui_pixel.c"
-         "ui_pixel_math.c"
-         "demo_display.c"
-         "demo_button.c"
-         "demo_audio.c"
-         "demo_battery.c"
-         "demo_radio.c"
-         "demo_wifi.c"
-         "demo_ble.c"
-         "demo_low_power.c"
+         "lc_almanac.c"
+         "lc_blufi_security.c"
+         "lc_calendar.c"
+         "lc_fonts.c"
+         "lc_format.c"
+         "lc_nav.c"
+         "lc_net.c"
+         "lc_options.c"
+         "lc_store.c"
+         "lc_text.c"
+         "lc_text_en.c"
+         "lc_text_zh_hans.c"
+         "lc_text_zh_hant.c"
+         "lc_time.c"
+         "lc_ui.c"
+         ${LC_FONT_SOURCES}
     INCLUDE_DIRS "."
-    REQUIRES bsp bt esp_event esp_hw_support esp_netif esp_timer esp_wifi nvs_flash
+    # Bundled 2027 almanac; newer years are downloaded (see lc_net.c).
+    EMBED_FILES "../data/almanac/2027.bin"
+    REQUIRES bsp bt esp_event esp_http_client esp_hw_support esp_netif esp_timer esp_wifi
+             mbedtls nvs_flash
 )

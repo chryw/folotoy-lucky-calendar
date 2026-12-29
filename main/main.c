@@ -1,279 +1,534 @@
-// main/main.c —— FoloToy AI Passport BSP 驱动参考示例:初始化 + 菜单 + 按键分发。
+// main/main.c — FoloToy Lucky Calendar (黄历): startup, input dispatch, power,
+// and the glue between navigation, almanac data, networking and the UI.
 //
-// 按键语义(全局统一):
-//   上/下 短按   菜单中=移动选中项;演示页中=该页自定义
-//   确定  短按   菜单中=进入选中项;演示页中=该页自定义
-//   确定  长按   演示页中=返回菜单(由本文件统一拦截)
-#include "bsp_i2c.h"
-#include "bsp_display.h"
-#include "bsp_button.h"
+// One app task owns all state. Button callbacks and the network worker only
+// enqueue events; rendering happens in the app task under bsp_lvgl_lock().
 #include "bsp_audio.h"
 #include "bsp_battery.h"
-#include "bsp_pins.h"      // 错误日志里要打印 BSP_LCD_* 引脚号
-#include "demo.h"
-#include "demo_navigation.h"
+#include "bsp_button.h"
+#include "bsp_display.h"
+#include "bsp_i2c.h"
+#include "bsp_pins.h"
 #include "key_guard.h"
-#include "ui_pixel.h"
-#include "lvgl.h"
+#include "lc_almanac.h"
+#include "lc_format.h"
+#include "lc_nav.h"
+#include "lc_net.h"
+#include "lc_options.h"
+#include "lc_store.h"
+#include "lc_time.h"
+#include "lc_ui.h"
+
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lvgl.h"
 
-static const char *TAG = "main";
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
 
-static const demo_entry_t DEMOS[] = {
-    { .name = "Display", .enter = demo_display_enter, .exit = demo_display_exit,
-      .key = demo_display_key },
-    { .name = "Button", .enter = demo_button_enter, .exit = demo_button_exit,
-      .key = demo_button_key },
-    { .name = "Audio", .enter = demo_audio_enter, .exit = demo_audio_exit,
-      .key = demo_audio_key, .start = demo_audio_start, .stop = demo_audio_stop },
-    { .name = "Battery", .enter = demo_battery_enter, .exit = demo_battery_exit,
-      .key = demo_battery_key },
-    { .name = "Wi-Fi", .enter = demo_wifi_enter, .exit = demo_wifi_exit,
-      .key = demo_wifi_key, .start = demo_wifi_start, .stop = demo_wifi_stop },
-    { .name = "BLE", .enter = demo_ble_enter, .exit = demo_ble_exit,
-      .key = demo_ble_key, .start = demo_ble_start, .stop = demo_ble_stop },
-    { .name = "Low Power", .enter = demo_low_power_enter, .exit = demo_low_power_exit,
-      .key = demo_low_power_key, .start = demo_low_power_start, .stop = demo_low_power_stop },
-};
-#define DEMO_COUNT (sizeof(DEMOS) / sizeof(DEMOS[0]))
-#define INPUT_QUEUE_DEPTH 8
+static const char *TAG = "lucky_calendar";
+
+extern const uint8_t ALMANAC_2027_START[] asm("_binary_2027_bin_start");
+extern const uint8_t ALMANAC_2027_END[] asm("_binary_2027_bin_end");
+
+#define DIM_PERCENT 8
+#define BATTERY_REFRESH_US (30LL * 1000 * 1000)
+#define AUTO_SYNC_INTERVAL_S (24 * 3600)
+#define KEY_GUARD_MAX_US (10LL * 1000 * 1000)
+
+typedef enum {
+    EV_KEY = 0,
+    EV_REFRESH,
+    EV_TICK,
+} event_type_t;
 
 typedef struct {
+    event_type_t type;
     bsp_btn_t btn;
-    bsp_btn_ev_t event;
-} input_event_t;
+    bsp_btn_ev_t ev;
+} event_t;
 
-// 各外设初始化结果:失败的项在菜单里标 [FAIL] 且不允许进入。
-static bool s_ok[DEMO_COUNT];
+static QueueHandle_t s_events;
+static SemaphoreHandle_t s_data_lock;  // guards s_almanac against the net worker
+static lc_almanac_t s_almanac;
+static lc_nav_t s_nav;
+static lc_prefs_t s_prefs;
+static key_guard_t s_key_guard;
+static esp_timer_handle_t s_tick_timer;
+static volatile bool s_ready;
 
-static lv_obj_t *s_menu_scr;
-static lv_obj_t *s_cards[DEMO_COUNT];
-static lv_obj_t *s_rows[DEMO_COUNT];
-static lv_obj_t *s_mascot;
-static demo_navigation_t s_navigation;
-static QueueHandle_t s_input_queue;
-static TaskHandle_t s_input_task;
-static volatile bool s_input_ready;
+static int s_battery = -1;
+static int64_t s_battery_at;
+static int64_t s_last_input_us;
+static bool s_dimmed;
+// Drops the rest of a press that only woke the device (from dim or deep sleep).
+static bool s_swallow_press;
+// Wake key whose press was swallowed (WAKE_BTN_ANY after a deep-sleep key wake),
+// and the key whose next double click counts once.
+#define WAKE_BTN_ANY (-2)
+static int s_wake_btn = -1;
+static int s_collapse_btn = -1;
+static bool s_audio_ok;
+static lc_date_t s_last_today;
 
-static void menu_refresh(void) {
-    for (size_t i = 0; i < DEMO_COUNT; i++) {
-        lv_label_set_text_fmt(s_rows[i], "%s%s",
-                              DEMOS[i].name,
-                              s_ok[i] ? "" : "  [FAIL]");
-        ui_pixel_set_selected(s_cards[i], i == s_navigation.selected, s_ok[i]);
-        lv_obj_set_style_text_color(s_rows[i],
-            s_ok[i] ? lv_color_hex(UI_INK) : lv_color_hex(0x7A2020), 0);
+// ---------------------------------------------------------------- data
+
+static bool owned(const uint8_t *data)
+{
+    return data && data != ALMANAC_2027_START;
+}
+
+static bool install(const uint8_t *data, size_t size)
+{
+    lc_year_t year;
+    if (lc_almanac_parse(data, size, &year) != LC_ALMANAC_OK) return false;
+    const uint8_t *dropped = lc_almanac_install(&s_almanac, &year);
+    if (dropped == data) return false;
+    if (owned(dropped)) free((void *)dropped);
+    return true;
+}
+
+static void load_almanac(void)
+{
+    lc_almanac_init(&s_almanac);
+    if (!install(ALMANAC_2027_START, (size_t)(ALMANAC_2027_END - ALMANAC_2027_START))) {
+        ESP_LOGE(TAG, "bundled 2027 almanac is invalid");
+    }
+    int years[LC_STORE_MAX_YEARS + 2];
+    int count = lc_store_list_years(years, LC_STORE_MAX_YEARS + 2);
+    for (int i = 0; i < count; i++) {
+        size_t size = 0;
+        uint8_t *data = lc_store_load_year(years[i], &size);
+        if (data && !install(data, size)) free(data);
     }
 }
 
-static void menu_build(void) {
-    s_menu_scr = ui_pixel_screen_create("FoloToy");
-
-    for (size_t i = 0; i < DEMO_COUNT; i++) {
-        int x = 11 + (int)(i % 2) * 112;
-        int y = 52 + (int)(i / 2) * 47;
-        s_cards[i] = ui_pixel_panel_create(s_menu_scr, x, y, 102, 40, UI_PAPER);
-        s_rows[i] = lv_label_create(s_cards[i]);
-        lv_obj_set_style_text_font(s_rows[i], &lv_font_montserrat_14, 0);
-        lv_obj_set_style_text_align(s_rows[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_center(s_rows[i]);
-    }
-
-    s_mascot = ui_pixel_mascot_create(s_menu_scr, 101, 242);
-
-    menu_refresh();
-    lv_screen_load(s_menu_scr);
-}
-
-static void enter_menu(void) {
-    menu_build();
-}
-
-static demo_nav_input_t navigation_input(bsp_btn_t btn, bsp_btn_ev_t event) {
-    if (event == BSP_BTN_LONG && btn == BSP_BTN_OK) return DEMO_NAV_INPUT_OK_LONG;
-    if (event != BSP_BTN_CLICK) return DEMO_NAV_INPUT_OTHER;
-    if (btn == BSP_BTN_UP) return DEMO_NAV_INPUT_UP_CLICK;
-    if (btn == BSP_BTN_DOWN) return DEMO_NAV_INPUT_DOWN_CLICK;
-    if (btn == BSP_BTN_OK) return DEMO_NAV_INPUT_OK_CLICK;
-    return DEMO_NAV_INPUT_OTHER;
-}
-
-static void process_input(const input_event_t *input) {
-    demo_nav_input_t nav_input = navigation_input(input->btn, input->event);
-
-    if (s_navigation.active >= 0) {
-        demo_nav_result_t result = demo_navigation_handle(&s_navigation, nav_input, true);
-        const demo_entry_t *demo = &DEMOS[result.index];
-        if (result.action == DEMO_NAV_ACTION_EXIT) {
-            esp_err_t e = demo->stop ? demo->stop() : ESP_OK;
-            if (e != ESP_OK) {
-                ESP_LOGE(TAG, "%s 页面停止失败: %s", demo->name, esp_err_to_name(e));
-                return;
-            }
-            if (!bsp_lvgl_lock(500)) return;
-            demo->exit();
-            demo_navigation_complete_exit(&s_navigation);
-            enter_menu();
-            bsp_lvgl_unlock();
-        } else if (result.action == DEMO_NAV_ACTION_FORWARD) {
-            demo->key(input->btn, input->event);
+// Runs on the network worker with a validated download.
+static bool on_net_data(uint8_t *file, size_t size)
+{
+    xSemaphoreTake(s_data_lock, portMAX_DELAY);
+    lc_year_t year;
+    bool installed = lc_almanac_parse(file, size, &year) == LC_ALMANAC_OK && install(file, size);
+    if (installed) {
+        esp_err_t err = lc_store_save_year(year.year, file, size);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "saving almanac %u failed: %s", year.year, esp_err_to_name(err));
         }
+        ESP_LOGI(TAG, "installed almanac %u revision %lu", year.year,
+                 (unsigned long)year.revision);
+    } else {
+        free(file);
+    }
+    xSemaphoreGive(s_data_lock);
+    event_t ev = { .type = EV_REFRESH };
+    xQueueSend(s_events, &ev, 0);
+    return installed;
+}
+
+static void on_net_status(void)
+{
+    event_t ev = { .type = EV_REFRESH };
+    if (s_events) xQueueSend(s_events, &ev, 0);
+}
+
+// ---------------------------------------------------------------- view
+
+static bool now(lc_date_t *today, int *hour, int *minute)
+{
+    bool valid = lc_time_now(today, hour, minute);
+    if (!valid) {
+        // Clock never set: show the start of the bundled year until the user
+        // sets the date or Wi-Fi syncs it.
+        lc_date_t fallback = { 2027, 1, 1 };
+        *today = fallback;
+    }
+    return valid;
+}
+
+static void sync_detail_rows(lc_date_t today)
+{
+    lc_day_t day;
+    lc_date_t view = lc_date_add(today, s_nav.day_offset);
+    if (!lc_almanac_lookup(&s_almanac, view, &day)) {
+        lc_nav_set_detail_rows(&s_nav, 1, 1, 1);
         return;
     }
+    lc_detail_t yi, ji;
+    lc_detail_build((lc_lang_t)s_prefs.lang, &day, false, &yi);
+    lc_detail_build((lc_lang_t)s_prefs.lang, &day, true, &ji);
+    lc_nav_set_detail_rows(&s_nav, yi.rows, ji.rows, yi.visible_rows);
+}
 
-    if (nav_input == DEMO_NAV_INPUT_OTHER || nav_input == DEMO_NAV_INPUT_OK_LONG) return;
-    if (!bsp_lvgl_lock(500)) return;
-    demo_nav_result_t result = demo_navigation_handle(
-        &s_navigation, nav_input, s_ok[s_navigation.selected]);
-    if (result.action == DEMO_NAV_ACTION_REFRESH) {
-        menu_refresh();
-        ui_pixel_mascot_jump(s_mascot);
-    } else if (result.action == DEMO_NAV_ACTION_ENTER) {
-        const demo_entry_t *demo = &DEMOS[result.index];
-        ui_pixel_mascot_jump(s_mascot);
-        lv_obj_delete(s_menu_scr);
-        s_menu_scr = NULL;
-        s_mascot = NULL;
-        demo->enter();
-        bsp_lvgl_unlock();
-
-        esp_err_t e = demo->start ? demo->start() : ESP_OK;
-        if (e != ESP_OK) {
-            ESP_LOGE(TAG, "%s 页面启动失败: %s", demo->name, esp_err_to_name(e));
-        }
-        return;
-    }
+static void render(void)
+{
+    lc_view_t view = {
+        .lang = (lc_lang_t)s_prefs.lang,
+        .nav = &s_nav,
+        .almanac = &s_almanac,
+        .battery = s_battery,
+        .tz = s_prefs.tz,
+        .brightness = s_prefs.brightness,
+        .sleep = s_prefs.sleep,
+    };
+    view.time_valid = now(&view.today, NULL, NULL);
+    lc_net_get_status(&view.net);
+    sync_detail_rows(view.today);
+    if (!bsp_lvgl_lock(1000)) return;
+    lc_ui_render(&view);
     bsp_lvgl_unlock();
 }
 
-static void input_task(void *arg) {
-    (void)arg;
-    input_event_t input;
-    for (;;) {
-        if (xQueueReceive(s_input_queue, &input, portMAX_DELAY) == pdTRUE) {
-            process_input(&input);
-        }
-    }
+// ---------------------------------------------------------------- power
+
+static void apply_brightness(void)
+{
+    bsp_display_backlight(s_dimmed ? DIM_PERCENT : LC_BRIGHTNESS_LEVELS[s_prefs.brightness]);
 }
 
-static esp_err_t input_dispatch_init(void) {
-    s_input_queue = xQueueCreate(INPUT_QUEUE_DEPTH, sizeof(input_event_t));
-    if (!s_input_queue) return ESP_ERR_NO_MEM;
-    if (xTaskCreate(input_task, "demo_input", 4096, NULL, 5, &s_input_task) != pdPASS) {
-        vQueueDelete(s_input_queue);
-        s_input_queue = NULL;
-        return ESP_ERR_NO_MEM;
-    }
-    return ESP_OK;
+static void log_sleep_step(const char *step, esp_err_t err)
+{
+    if (err != ESP_OK) ESP_LOGW(TAG, "deep sleep: %s failed: %s", step, esp_err_to_name(err));
 }
 
-static void input_dispatch_deinit(void) {
-    s_input_ready = false;
-    if (s_input_task) {
-        vTaskDelete(s_input_task);
-        s_input_task = NULL;
+// Terminal once started: enters deep sleep (any key restarts the app) or reboots.
+static void enter_deep_sleep(void)
+{
+    int mv = bsp_button_read_mv();
+    if (mv >= 0 && mv < BSP_BTN_MV_RELEASED_MIN) return;  // a key is held; try later
+    ESP_LOGI(TAG, "entering deep sleep");
+    lc_time_save();
+    s_ready = false;
+    esp_timer_stop(s_tick_timer);
+
+    int level = 0;
+    if (bsp_button_prepare_deep_sleep(&level) != ESP_OK) esp_restart();
+    // The three keys share GPIO0 and pull it low: wake on low level (bit mask).
+    log_sleep_step("GPIO wake", esp_deep_sleep_enable_gpio_wakeup(1ULL << BSP_BTN_GPIO,
+                                                                  ESP_GPIO_WAKEUP_GPIO_LOW));
+    // CW2017 and ES8311 share I2C: finish the gauge before the codec.
+    log_sleep_step("CW2017", bsp_battery_sleep());
+    if (s_audio_ok) {
+        log_sleep_step("ES8311", bsp_audio_sleep());
+        log_sleep_step("I2S pins", bsp_audio_prepare_deep_sleep());
     }
-    if (s_input_queue) {
-        vQueueDelete(s_input_queue);
-        s_input_queue = NULL;
-    }
+    log_sleep_step("I2C pins", bsp_i2c_prepare_deep_sleep());
+    // Hold the LVGL lock so no flush reaches the panel after it is switched off.
+    if (!bsp_lvgl_lock(1000)) esp_restart();
+    log_sleep_step("ST7789", bsp_display_prepare_deep_sleep());
+    esp_deep_sleep_start();
+    esp_restart();
 }
 
-// Waking from deep sleep by key reboots the chip while that key is still held: the
-// button component starts a few hundred milliseconds later, registers a press that
-// is already down, and grades it a long press once it has been down for its
-// threshold (500 ms here), so an unintended action fires almost immediately. Drop
-// key actions until that press comes up; the deadline is only a safety net so a
-// stuck key cannot leave the pad dead. The state machine lives in key_guard.h so it
-// can be unit-tested without the rest of the demo.
-#define KEY_GUARD_MAX_US (10LL * 1000 * 1000)
-static key_guard_t s_key_guard;
-
-// button callbacks run on the shared esp_timer task; enqueue only and return immediately.
-static void on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user) {
-    (void)user;
-    // Consume the guard before the readiness check: a release can arrive after the
-    // post-init voltage sample but before input dispatch is ready, and dropping it
-    // here would leave the guard armed to swallow the next real press.
-    const bool was_armed = s_key_guard.armed;
-    if (key_guard_consume(&s_key_guard, ev == BSP_BTN_RELEASE, esp_timer_get_time())) {
-        // The release and the deadline both arrive on this task; log the disarm
-        // transition once it happens.
-        if (was_armed && !s_key_guard.armed) {
-            ESP_LOGI(TAG, "唤醒键已松手,按键恢复响应");
-        }
+static void power_tick(void)
+{
+    lc_net_status_t net;
+    lc_net_get_status(&net);
+    if (net.busy || s_nav.page == LC_PAGE_PROVISION) {
+        s_last_input_us = esp_timer_get_time();
         return;
     }
-    if (!s_input_ready || !s_input_queue) return;
-    const input_event_t input = { .btn = btn, .event = ev };
-    (void)xQueueSend(s_input_queue, &input, 0);
+    int64_t idle_s = (esp_timer_get_time() - s_last_input_us) / 1000000;
+    if (!s_dimmed && idle_s >= LC_DIM_SECONDS) {
+        s_dimmed = true;
+        apply_brightness();
+    }
+    uint16_t sleep_s = LC_SLEEP_SECONDS[s_prefs.sleep];
+    if (sleep_s != LC_SLEEP_ALWAYS_ON && idle_s >= sleep_s) enter_deep_sleep();
 }
 
-void app_main(void) {
-    ESP_LOGI(TAG, "FoloToy AI Passport BSP demo 启动");
-    const uint32_t wake_causes = esp_sleep_get_wakeup_causes();
-    if (wake_causes & ~(1u << ESP_SLEEP_WAKEUP_UNDEFINED)) {
-        ESP_LOGI(TAG, "休眠唤醒原因位图: 0x%02x", (unsigned)wake_causes);
+// ---------------------------------------------------------------- actions
+
+static void years_to_fetch(int *a, int *b)
+{
+    lc_date_t today;
+    if (!now(&today, NULL, NULL)) {
+        *a = 2027;
+        *b = 2028;
+        return;
     }
-    // 按键唤醒时,那颗键在整个启动期间还按着。先挡住它的动作(见 on_key)。
-    if (wake_causes & (1u << ESP_SLEEP_WAKEUP_GPIO)) {
+    *a = today.year;
+    *b = today.year + 1;
+}
+
+static void maybe_auto_sync(bool time_trusted)
+{
+    int64_t checked = 0;
+    int64_t t = (int64_t)time(NULL);
+    bool stale = !lc_store_load_i64("checked", &checked) || t - checked > AUTO_SYNC_INTERVAL_S ||
+                 checked > t;
+    if (time_trusted && !stale) return;
+    int a, b;
+    years_to_fetch(&a, &b);
+    lc_net_sync(false, a, b);
+}
+
+static void apply_setting(lc_setting_t setting)
+{
+    switch (setting) {
+    case LC_SET_LANGUAGE:
+        s_prefs.lang = (uint8_t)((s_prefs.lang + 1) % LC_LANG_COUNT);
+        break;
+    case LC_SET_TZ:
+        s_prefs.tz = (uint8_t)((s_prefs.tz + 1) % LC_TZ_COUNT);
+        lc_time_set_tz(s_prefs.tz);
+        break;
+    case LC_SET_BRIGHTNESS:
+        s_prefs.brightness = (uint8_t)((s_prefs.brightness + 1) % LC_BRIGHTNESS_COUNT);
+        apply_brightness();
+        break;
+    case LC_SET_SLEEP:
+        s_prefs.sleep = (uint8_t)((s_prefs.sleep + 1) % LC_SLEEP_COUNT);
+        break;
+    case LC_SET_UPDATE: {
+        int a, b;
+        years_to_fetch(&a, &b);
+        lc_net_update(a, b);
+        return;
+    }
+    default:
+        return;
+    }
+    lc_store_save_prefs(&s_prefs);
+}
+
+static void apply_effect(lc_effect_t effect)
+{
+    int a, b;
+    switch (effect.type) {
+    case LC_EFFECT_SETTING:
+        apply_setting((lc_setting_t)effect.arg);
+        break;
+    case LC_EFFECT_DATE_SAVE:
+        lc_time_set_local(s_nav.edit.date, s_nav.edit.hour, s_nav.edit.minute);
+        s_nav.day_offset = 0;
+        now(&s_last_today, NULL, NULL);
+        break;
+    case LC_EFFECT_WIFI_SYNC:
+        years_to_fetch(&a, &b);
+        lc_net_sync(true, a, b);
+        break;
+    case LC_EFFECT_WIFI_FORGET:
+        lc_net_forget();
+        break;
+    case LC_EFFECT_PROVISION_START:
+        lc_net_provision_start();
+        break;
+    case LC_EFFECT_PROVISION_STOP:
+        lc_net_provision_stop();
+        break;
+    default:
+        break;
+    }
+}
+
+static int map_keys(bsp_btn_t btn, bsp_btn_ev_t ev, lc_key_t keys[2])
+{
+    switch (ev) {
+    case BSP_BTN_CLICK:
+        keys[0] = btn == BSP_BTN_UP ? LC_KEY_UP : btn == BSP_BTN_DOWN ? LC_KEY_DOWN : LC_KEY_OK;
+        return 1;
+    case BSP_BTN_DOUBLE:
+        // The driver reports two quick presses as one double click, not two clicks.
+        if (btn == BSP_BTN_OK) {
+            keys[0] = LC_KEY_OK;
+            return 1;
+        }
+        keys[0] = keys[1] = btn == BSP_BTN_UP ? LC_KEY_UP : LC_KEY_DOWN;
+        return 2;
+    case BSP_BTN_LONG:
+        keys[0] = btn == BSP_BTN_UP     ? LC_KEY_UP_LONG
+                : btn == BSP_BTN_DOWN   ? LC_KEY_DOWN_LONG
+                                        : LC_KEY_HOLD;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void handle_key(bsp_btn_t btn, bsp_btn_ev_t ev)
+{
+    s_last_input_us = esp_timer_get_time();
+    if (s_dimmed && ev == BSP_BTN_PRESS) {
+        // The press that wakes the screen is not an action.
+        s_dimmed = false;
+        apply_brightness();
+        s_swallow_press = true;
+        s_wake_btn = (int)btn;
+        return;
+    }
+    if (s_swallow_press) {
+        // Its click/long-press arrives after release; drop events until a new press.
+        if (ev != BSP_BTN_PRESS) return;
+        s_swallow_press = false;
+        // A quick second tap of the wake key makes the driver report a double click
+        // that still counts the wake press; that gesture is one step.
+        s_collapse_btn = s_wake_btn == WAKE_BTN_ANY || s_wake_btn == (int)btn ? (int)btn : -1;
+        s_wake_btn = -1;
+    }
+    if (s_dimmed) return;
+    lc_key_t keys[2];
+    int count = map_keys(btn, ev, keys);
+    if (!count) return;
+    if (s_collapse_btn == (int)btn) {
+        s_collapse_btn = -1;
+        if (ev == BSP_BTN_DOUBLE) count = 1;
+    }
+
+    lc_nav_ctx_t ctx;
+    lc_time_now(&ctx.today, &ctx.hour, &ctx.minute);
+    now(&ctx.today, NULL, NULL);
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        sync_detail_rows(ctx.today);
+        lc_day_t day;
+        ctx.view_has_data =
+            lc_almanac_lookup(&s_almanac, lc_date_add(ctx.today, s_nav.day_offset), &day);
+        lc_effect_t effect = lc_nav_handle(&s_nav, keys[i], &ctx);
+        if (effect.type == LC_EFFECT_NONE) continue;
+        apply_effect(effect);
+        changed = true;
+    }
+    if (changed) render();
+}
+
+static void handle_tick(void)
+{
+    int64_t t = esp_timer_get_time();
+    bool redraw = false;
+    if (t - s_battery_at >= BATTERY_REFRESH_US) {
+        s_battery_at = t;
+        int soc = bsp_battery_soc();
+        if (soc != s_battery) {
+            s_battery = soc;
+            redraw = true;
+        }
+    }
+    lc_date_t today;
+    bool valid = now(&today, NULL, NULL);
+    if (!lc_date_equal(today, s_last_today)) {
+        // A new day: the home page follows "today", and it is a good moment to
+        // persist the clock and refresh stale data.
+        s_last_today = today;
+        redraw = true;
+        if (valid) {
+            lc_time_save();
+            maybe_auto_sync(true);
+        }
+    }
+    if (redraw) render();
+    power_tick();
+}
+
+static void app_task(void *arg)
+{
+    (void)arg;
+    event_t ev;
+    for (;;) {
+        if (xQueueReceive(s_events, &ev, portMAX_DELAY) != pdTRUE) continue;
+        xSemaphoreTake(s_data_lock, portMAX_DELAY);
+        switch (ev.type) {
+        case EV_KEY: handle_key(ev.btn, ev.ev); break;
+        case EV_REFRESH: render(); break;
+        case EV_TICK: handle_tick(); break;
+        }
+        xSemaphoreGive(s_data_lock);
+    }
+}
+
+// ---------------------------------------------------------------- callbacks
+
+// Runs on the shared esp_timer task: enqueue only.
+static void on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user)
+{
+    (void)user;
+    if (key_guard_consume(&s_key_guard, ev == BSP_BTN_RELEASE, esp_timer_get_time())) return;
+    if (!s_ready) return;
+    event_t e = { .type = EV_KEY, .btn = btn, .ev = ev };
+    xQueueSend(s_events, &e, 0);
+}
+
+static void on_tick(void *arg)
+{
+    (void)arg;
+    event_t e = { .type = EV_TICK };
+    if (s_ready) xQueueSend(s_events, &e, 0);
+}
+
+void app_main(void)
+{
+    ESP_LOGI(TAG, "FoloToy Lucky Calendar starting");
+    // A key wake reboots with that key still held; swallow it until released.
+    if (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_GPIO)) {
         key_guard_arm(&s_key_guard, esp_timer_get_time(), KEY_GUARD_MAX_US);
-        ESP_LOGI(TAG, "按键唤醒:先屏蔽按键动作,直到那颗键松手");
+        s_swallow_press = true;
+        s_wake_btn = WAKE_BTN_ANY;
     }
 
     bsp_i2c_init();
-    bsp_i2c_scan();
-
-    // 屏幕是本 demo 的 UI 载体,失败就没有菜单可言 —— 打清楚日志后退出,
-    // 不做"串口菜单"降级(那会让本文件复杂一倍,违背参考示例的初衷)。
     if (bsp_display_init() != ESP_OK || !bsp_lvgl_init()) {
-        ESP_LOGE(TAG, "显示/LVGL 初始化失败,demo 无法继续。"
-                      "检查 SPI 接线(MOSI=%d SCLK=%d CS=%d DC=%d BL=%d)",
+        ESP_LOGE(TAG, "display init failed (MOSI=%d SCLK=%d CS=%d DC=%d BL=%d)",
                  BSP_LCD_MOSI, BSP_LCD_SCLK, BSP_LCD_CS, BSP_LCD_DC, BSP_LCD_BL);
         return;
     }
-    bsp_display_backlight(100);
 
-    demo_navigation_init(&s_navigation, DEMO_COUNT);
+    if (lc_store_init() != ESP_OK) ESP_LOGW(TAG, "settings will not persist");
+    lc_store_load_prefs(&s_prefs);
+    lc_time_set_tz(s_prefs.tz);
+    bool restored = lc_time_restore();
+    if (restored) ESP_LOGI(TAG, "clock restored from the last saved time");
 
-    // 其余外设单项失败不阻塞:菜单里标 [FAIL],其他项照常可测。
-    s_ok[0] = true;                                   // Display 已确认可用
-    esp_err_t input_err = input_dispatch_init();
-    esp_err_t button_err = input_err == ESP_OK
-                         ? bsp_button_init(on_key, NULL)
-                         : ESP_ERR_INVALID_STATE;
-    s_ok[1] = input_err == ESP_OK && button_err == ESP_OK;
-    if (input_err != ESP_OK) {
-        ESP_LOGE(TAG, "按键事件任务创建失败: %s", esp_err_to_name(input_err));
-    } else if (button_err != ESP_OK) {
-        ESP_LOGE(TAG, "按键初始化失败: %s", esp_err_to_name(button_err));
-        input_dispatch_deinit();
-    } else if (s_key_guard.armed) {
-        // 若唤醒键在按键驱动启动前就已松手,组件不会产生 release 事件,守卫会一直
-        // 拦到兜底。初始化完成后按真实电压同步一次:已松手立即撤防。
-        const bool released = bsp_button_read_mv() >= BSP_BTN_MV_RELEASED_MIN;
-        key_guard_sync_released(&s_key_guard, released);
-        if (!s_key_guard.armed) {
-            ESP_LOGI(TAG, "唤醒键在按键驱动启动前已松手,提前撤防");
-        }
+    if (bsp_battery_init() == ESP_OK) s_battery = bsp_battery_soc();
+    // The app is silent: keep the codec asleep to save power.
+    s_audio_ok = bsp_audio_init() == ESP_OK;
+    if (s_audio_ok) bsp_audio_sleep();
+
+    s_data_lock = xSemaphoreCreateMutex();
+    s_events = xQueueCreate(12, sizeof(event_t));
+    if (!s_data_lock || !s_events) {
+        ESP_LOGE(TAG, "out of memory");
+        return;
     }
-    s_ok[2] = (bsp_audio_init() == ESP_OK);
-    s_ok[3] = (bsp_battery_init() == ESP_OK);
-    s_ok[4] = true;                                    // 页面内按需初始化并显示错误
-    s_ok[5] = true;
-    s_ok[6] = true;
+    load_almanac();
+    lc_nav_init(&s_nav);
+    bool time_valid = now(&s_last_today, NULL, NULL);
+    s_battery_at = esp_timer_get_time();
+    s_last_input_us = esp_timer_get_time();
 
     if (bsp_lvgl_lock(1000)) {
-        enter_menu();
+        lc_ui_init();
         bsp_lvgl_unlock();
-        s_input_ready = true;
     }
+    apply_brightness();
+    render();
 
-    ESP_LOGI(TAG, "就绪:Display=%d Button=%d Audio=%d Battery=%d",
-             s_ok[0], s_ok[1], s_ok[2], s_ok[3]);
+    if (xTaskCreate(app_task, "lc_app", 6144, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "cannot start app task");
+        return;
+    }
+    esp_err_t err = bsp_button_init(on_key, NULL);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "buttons unavailable: %s", esp_err_to_name(err));
+    } else if (s_key_guard.armed) {
+        // A key released before the driver started never reports a release.
+        key_guard_sync_released(&s_key_guard, bsp_button_read_mv() >= BSP_BTN_MV_RELEASED_MIN);
+    }
+    const esp_timer_create_args_t tick = { .callback = on_tick, .name = "lc_tick" };
+    if (esp_timer_create(&tick, &s_tick_timer) == ESP_OK) {
+        esp_timer_start_periodic(s_tick_timer, 1000 * 1000);
+    }
+    s_ready = true;
+
+    if (lc_net_init(on_net_status, on_net_data) == ESP_OK) {
+        // A restored (possibly stale) clock is not trusted: sync if Wi-Fi is saved.
+        maybe_auto_sync(time_valid && !restored);
+    } else {
+        ESP_LOGE(TAG, "network worker unavailable");
+    }
 }

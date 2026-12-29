@@ -15,6 +15,22 @@
 - 添加字库前评估 Flash 与内部 RAM 影响；ESP32-C3 无 PSRAM。
 - 不提交许可不允许分发的字库。
 
+### 黄历字体与图标
+
+`fonts/lucky-calendar/*.c` 是由 [`tools/gen_fonts.py`](../tools/gen_fonts.py) 生成的 LVGL 字体，请勿手动修改；约占 315 KB Flash。
+
+| 来源 | 版本 | 许可 | 用途 |
+| --- | --- | --- | --- |
+| [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk) Regular 与 Medium OTF | noto-cjk 提交 `f8d1575`，脚本中固定 SHA-256 | SIL Open Font License 1.1 | English 与简体中文文字 |
+| [Noto Sans CJK TC](https://github.com/notofonts/noto-cjk) Regular 与 Medium OTF | 同一提交 | SIL Open Font License 1.1 | 繁體中文文字 |
+| [Lucide](https://lucide.dev) 图标字体（`lucide-static`） | 1.96.0 | ISC | 底栏、菜单、设置与电量图标 |
+
+- 文件名为 `lc_font_<lang>_<字重><字号>`：`lang` 为 `en`、`hans` 或 `hant`，`r`/`m` 表示 Regular/Medium；图标字体为 `lc_icons_<字号>`。全部为 4 bpp、不压缩。
+- 每种语言的字符集为其 `main/lc_text_<lang>.c` 中的全部字符，加上 ASCII 与 `· … % : - /`；日期大数字、农历行和宜/忌印章只含所需字符。
+- 图标字体先用 fontTools 裁剪并去掉排版表，再进行转换；`lv_font_conv` 无法解析 Lucide 的 GSUB/GPOS 表。
+- 重新生成后，`tests/test_lucky_calendar_fonts.py` 会检查字形覆盖、图标字形和文字宽度。
+- 许可证全文与字体放在同一目录：[`LICENSE-NotoSansCJK-OFL.txt`](fonts/lucky-calendar/LICENSE-NotoSansCJK-OFL.txt) 与 [`LICENSE-Lucide.txt`](fonts/lucky-calendar/LICENSE-Lucide.txt)。
+
 ## 图片（images）
 
 可复用的源图与生成的显示资产放在 `images/`。
