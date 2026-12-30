@@ -40,7 +40,7 @@
    `git tag v0.2.0-lucky-calendar && git push origin v0.2.0-lucky-calendar`。
    任一说明文件的第一行与 tag 不一致时，tag 构建会失败。
    CI 会创建 GitHub Release，附上版本说明、烧录方法、`lucky-calendar-full.bin` 和 `lucky-calendar-preview.zip`。
-3. 更新 FoloToy 时，打开创作者中心，选择“黄历”（作品 3802），申请开启海外同步的更新，复制提示词。然后运行
+3. 发布到 FoloToy 是唯一的手动步骤：创作者中心只向已登录的会话签发一次性更新授权码。tag 构建的运行摘要会列出这些步骤和完整命令。打开创作者中心，选择“黄历”（作品 3802），申请开启海外同步的更新，复制提示词。然后运行
    `python3 -B tools/publish_lucky_calendar.py --tag v0.2.0-lucky-calendar`，
    按提示粘贴整段提示词或其中的 `fapc_` 授权码（输入不显示）。
    脚本先提交国内站，再提交 Global 站，两站使用同一份版本说明。

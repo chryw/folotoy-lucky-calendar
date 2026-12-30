@@ -1,2 +1,2 @@
-v0.1.0-lucky-calendar
-Fortune cookies and Chinese fortune sticks now end with a vermilion seal instead of a wish lantern. Press DOWN while reading a fortune, then make a steady sound or press OK to stamp it. A middle-rated Chinese fortune also offers a practical next step.
+v0.2.0-lucky-calendar
+The battery level stays hidden until the gauge gives a reliable reading. After that, a bad reading keeps the last good level instead of showing an empty battery.

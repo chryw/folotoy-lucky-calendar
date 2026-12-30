@@ -21,8 +21,11 @@ All Actions are pinned to full commit SHAs. The build job has `contents: read`; 
    The tag build fails if either notes file names a different tag.
    CI publishes the GitHub Release with the notes, flashing instructions,
    `lucky-calendar-full.bin`, and `lucky-calendar-preview.zip`.
-3. To update FoloToy, open Creator Center, choose project 3802, request
-   an update with overseas sync, and copy the prompt. Then run
+3. Publishing to FoloToy is the one manual step: Creator Center issues the
+   single-use update code only to a signed-in session. The tag run's summary
+   repeats these steps with the exact command. Open Creator Center, choose
+   project 3802, request an update with overseas sync, and copy the prompt.
+   Then run
    `python3 -B tools/publish_lucky_calendar.py --tag v0.2.0-lucky-calendar`
    and paste the prompt or its `fapc_` code when asked (input is hidden).
    The script submits China, then Global, with the same notes.

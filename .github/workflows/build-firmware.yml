@@ -74,3 +74,16 @@ jobs:
             release/lucky-calendar-full.bin
             release/lucky-calendar-preview.zip
           fail_on_unmatched_files: true
+
+      # FoloToy issues its one-time update code only to a signed-in Creator Center session.
+      - name: Next step - publish to FoloToy (manual)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "## Next: publish to FoloToy (manual)"
+            echo "This step stays manual: FoloToy issues a single-use code only to a signed-in Creator Center session."
+            echo "1. In [Creator Center](https://ai-passport.folotoy.cn/account/), open project 3802, request an update with overseas sync, and copy the prompt."
+            echo "2. Run \`python3 -B tools/publish_lucky_calendar.py --tag ${TAG}\` on your machine."
+            echo "3. Paste the prompt when asked (hidden). China is submitted first, then Global."
+          } >> "${GITHUB_STEP_SUMMARY}"
