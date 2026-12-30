@@ -53,3 +53,9 @@
 - 同步更新索引：`docs/software-design/README.md`、`README.en_US.md` / `README.zh_CN.md` 的 `docs/` 目录说明。
 - 参考 cindy 仓库文档组织完善索引：新增 `docs/README.md` 根总索引；AGENTS.md 规则索引按触发场景改写（附触发条件）；`docs/contribution/` 与 `docs/development/` 的 README 补充收录标准。
 - 引入社区治理文档（参照 cindy 改写，放仓库根目录）：新增 `CONTRIBUTING.md` / `.zh_CN.md`（贡献指南，针对 ESP-IDF/AI agent/fork 场景改写）、`CODE_OF_CONDUCT.md` / `.zh_CN.md`（贡献者公约）、`SECURITY.md` / `.zh_CN.md`（安全报告流程）、`SUPPORT.md` / `.zh_CN.md`（支持渠道）；AGENTS.md 与 docs/README.md 同步引用。
+
+## v0.1.0-lucky-calendar - 2026-12-30
+
+- 黄历首次在 GitHub 发布。支持查看农历与节日、每日宜忌和每月理发吉日；支持简体中文、繁体中文和英文，离线可用，也可联网更新。
+- 中文可以抽签，英文可以掰开幸运饼干。读完签文后可盖朱红平安印，不再放花灯；中吉签还会附上一条实用建议。
+- 创作者中心资料包更新了中英文上手指南与预览图。标准版与 Motion 版均可使用相同的按键操作。

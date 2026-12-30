@@ -195,8 +195,9 @@ def check_fit() -> None:
         fit(f["m13"], literal(lang, "LC_STR_LANTERN"), 140, "lantern title")
         for key in ("LC_STR_LANTERN_LISTEN", "LC_STR_LANTERN_USE_OK"):
             fit(f["r15"], literal(lang, key), CONTENT_W, "lantern prompt")
-        for key in ("LC_STR_LANTERN_TURN", "LC_STR_LANTERN_SEND", "LC_STR_LANTERN_STEP"):
-            fit(f["m16"], literal(lang, key), CONTENT_W, "lantern heading")
+        for key in ("LC_STR_LANTERN_SEND", "LC_STR_LANTERN_STEP", "LC_STR_SEAL_DONE"):
+            fit(f["m16"], literal(lang, key), CONTENT_W, "seal heading")
+        fit(f["r15"], literal(lang, "LC_STR_SEAL_KEEP"), CONTENT_W, "seal prompt")
         if cjk:
             source = (ROOT / "main" / FORTUNES[lang]).read_text(encoding="utf-8")
             action_table = source.split("LC_FORTUNE_STEPS_", 1)[1]

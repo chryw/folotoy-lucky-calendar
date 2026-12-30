@@ -908,83 +908,89 @@ static void fortune_stick(const lc_nav_t *nav)
     lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_LEFT, 0);
 }
 
-static void rise_y(void *obj, int32_t v)
+// v runs 0..256: the seal drops from 1.6x and inks in as it lands.
+static void stamp_down(void *obj, int32_t v)
 {
-    lv_obj_set_style_translate_y(obj, v, 0);
+    lv_image_set_scale(obj, 256 + (256 - v) * 154 / 256);
+    lv_obj_set_style_image_opa(obj, v >= 128 ? LV_OPA_COVER : (lv_opa_t)(v * 2), 0);
 }
 
-static void lantern_motion(lv_obj_t *obj, lv_anim_exec_xcb_t move, int target)
+// The drawn slip with its verse on the left and the 吉 seal (or an empty slot) on
+// the right, like a signed scroll. The slip and the `reserve` px of text under it
+// are centred between the header and footer; returns the slip for that text.
+static lv_obj_t *seal_slip(const lc_nav_t *nav, bool stamped, bool animate, int reserve)
 {
+    const int seal = 60, inset = 14, verse_w = CONTENT_W - 2 * inset - seal - 14;
+    lv_obj_t *slip = box(s_scr, MARGIN, 44, CONTENT_W, 92, C_WHITE, 3);
+    lv_obj_add_flag(slip, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_set_style_border_width(slip, 1, 0);
+    lv_obj_set_style_border_color(slip, lv_color_hex(C_VERMILION), 0);
+    bool cjk = lc_lang_is_cjk(L);
+    lv_obj_t *verse = wrapped(slip, cjk ? F->item_strong : F->value, C_INK,
+                              lc_fortune_get(L, nav->fortune)->verse, verse_w, cjk ? 6 : 2);
+    lv_obj_set_style_text_align(verse, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_update_layout(verse);
+    int h = LV_MAX(92, lv_obj_get_height(verse) + 2 * inset);
+    lv_obj_set_height(slip, h);
+    lv_obj_set_y(slip, LV_MAX(44, 159 - (h + reserve) / 2));
+    lv_obj_align(verse, LV_ALIGN_LEFT_MID, inset, 0);
+    if (!stamped && !animate) {
+        lv_obj_t *slot = box(slip, 0, 0, seal - 4, seal - 4, C_NONE, 6);
+        lv_obj_set_style_border_width(slot, 1, 0);
+        lv_obj_set_style_border_color(slot, lv_color_hex(C_VERMILION_TINT), 0);
+        lv_obj_align(slot, LV_ALIGN_RIGHT_MID, -inset - 2, 0);
+        return slip;
+    }
+    lv_obj_t *img = lv_image_create(slip);
+    lv_image_set_src(img, &lc_img_seal);
+    lv_obj_align(img, LV_ALIGN_RIGHT_MID, -inset, 0);
+    if (!animate) return slip;
+    stamp_down(img, 0);
     lv_anim_t a;
     lv_anim_init(&a);
-    lv_anim_set_var(&a, obj);
-    lv_anim_set_exec_cb(&a, move);
-    lv_anim_set_values(&a, 0, target);
-    lv_anim_set_duration(&a, LC_LANTERN_ANIMATION_MS);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_var(&a, img);
+    lv_anim_set_exec_cb(&a, stamp_down);
+    lv_anim_set_values(&a, 0, 256);
+    lv_anim_set_duration(&a, 420);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
     lv_anim_start(&a);
+    return slip;
 }
 
-static void lantern_art(int top, bool turning, bool animate, bool turned)
+static lv_obj_t *below(const lv_font_t *font, uint32_t color, const char *s, lv_obj_t *above,
+                       int gap)
 {
-    const uint32_t honey = 0xF6D491, amber = 0xD59C4E, red = C_VERMILION_SHADE;
-    lv_obj_t *lantern = box(s_scr, 62, top, 116, 111, C_NONE, 0);
-    box(lantern, 57, 0, 2, 14, amber, 1);
-    box(lantern, 35, 11, 46, 10, red, 3);
-    box(lantern, 15, 18, 86, 64, red, 19);
-    lv_obj_t *paper = box(lantern, 23, 23, 70, 54, honey, 12);
-    if (turning) {
-        lv_obj_t *window = box(paper, 9, 8, 52, 38, C_NONE, 0);
-        lv_obj_t *strip = box(window, turned ? -52 : 0, 0, 104, 38, C_NONE, 0);
-        box(strip, 7, 9, 9, 9, amber, 5);
-        box(strip, 1, 24, 30, 14, C_JADE, 7);
-        box(strip, 22, 17, 29, 21, 0x72927B, 10);
-        box(strip, 63, 15, 28, 23, C_JADE, 11);
-        box(strip, 87, 25, 16, 13, 0x72927B, 6);
-        box(strip, 86, 5, 9, 9, amber, 5);
-        if (animate) lantern_motion(strip, shake_x, -52);
-    } else {
-        box(paper, 23, 10, 24, 34, 0xFFEBB7, 12);
-        box(paper, 13, 8, 2, 38, amber, 1);
-        box(paper, 55, 8, 2, 38, amber, 1);
-    }
-    box(lantern, 35, 79, 46, 9, red, 3);
-    box(lantern, 57, 87, 2, 12, amber, 1);
-    box(lantern, 54, 97, 8, 12, C_VERMILION, 3);
-    if (animate && !turning) {
-        box(lantern, 4, 43, 4, 4, amber, 2);
-        box(lantern, 105, 24, 5, 5, amber, 3);
-        box(lantern, 94, 91, 4, 4, amber, 2);
-        lantern_motion(lantern, rise_y, -49);
-    }
+    lv_obj_t *l = wrapped(s_scr, font, color, s, CONTENT_W - 12, 5);
+    lv_obj_align_to(l, above, LV_ALIGN_OUT_BOTTOM_MID, 0, gap);
+    return l;
 }
 
+// Every reading is a keeper: seal it and take it along. A 中吉 adds its advice.
 static void render_lantern(const lc_view_t *v)
 {
     const lc_nav_t *nav = v->nav;
     const char *advice = lc_fortune_step(L, nav->fortune);
-    bool step = advice && nav->fortune_stage == LC_FORTUNE_LANTERN_STEP;
+    bool done = nav->fortune_stage == LC_FORTUNE_LANTERN_STEP;
     bool animate = nav->fortune_stage == LC_FORTUNE_LANTERN_ANIMATING;
-    bool turning = advice != NULL;
     status_title(T->str[LC_STR_LANTERN]);
     status_battery(v->battery);
-    lantern_art(step ? 40 : 87, turning, animate, step);
-    if (step) {
-        text(s_scr, F->head, C_VERMILION, T->str[LC_STR_LANTERN_STEP], MARGIN, CONTENT_W,
-             161, 24, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *slip = seal_slip(nav, done, animate, advice ? 125 : 80);
+    if (done && advice) {
         char buf[160];
         lc_fmt_cjk_wrap(advice, 11, buf, sizeof(buf));
-        lv_obj_t *note = wrapped(s_scr, F->body, C_INK, buf, CONTENT_W - 12, 5);
-        lv_obj_align(note, LV_ALIGN_TOP_MID, 0, 194);
+        below(F->body, C_INK, buf, below(F->head, C_VERMILION, T->str[LC_STR_LANTERN_STEP], slip, 18), 8);
+    } else {
+        lv_obj_t *head = below(F->head, C_VERMILION,
+                               T->str[done ? LC_STR_SEAL_DONE : LC_STR_LANTERN_SEND], slip, 26);
+        if (animate) return;
+        lc_str_t sub = done ? LC_STR_SEAL_KEEP
+                     : v->lantern_listening ? LC_STR_LANTERN_LISTEN : LC_STR_LANTERN_USE_OK;
+        below(F->body, C_SECOND, T->str[sub], head, 8);
+    }
+    if (done) {
         hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_BACK } };
         footer(hints, 1);
     } else {
-        text(s_scr, F->head, C_VERMILION, T->str[turning ? LC_STR_LANTERN_TURN : LC_STR_LANTERN_SEND],
-             MARGIN, CONTENT_W, 209, 22, LV_TEXT_ALIGN_CENTER);
-        if (animate) return;
-        text(s_scr, F->body, C_SECOND,
-             T->str[v->lantern_listening ? LC_STR_LANTERN_LISTEN : LC_STR_LANTERN_USE_OK],
-             MARGIN, CONTENT_W, 239, 22, LV_TEXT_ALIGN_CENTER);
         hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_SELECT },
                            { KEY_OK, GESTURE_HOLD, LC_STR_HINT_BACK } };
         footer(hints, 2);

@@ -1,4 +1,4 @@
 - The calendar works offline. On the month view, hold OK to open the menu. In Settings, choose your language and set the date if needed.
 - Use UP and DOWN to pick a date. Press OK for day details, then again for the almanac. At the end of Favor, press DOWN for Avoid. Hold OK to go back.
-- From the month menu, pick Haircut days or Fortune cookie. Press OK to open a fortune, then DOWN for the lantern. Blow gently or press OK to animate it.
+- From the month menu, pick Haircut days or Fortune cookie. Press OK to open a fortune, then DOWN to seal it. Blow gently or press OK to stamp it.
 - For automatic time and data updates, go to Settings → Wi-Fi → Set up via Bluetooth. In WeChat, open the “蓝牙配网-FoloToy AI PASSPORT” mini program, select BLUFI_FoloPassport, and submit your 2.4 GHz Wi-Fi details. Wait until Wi-Fi shows “Connected.” If setup fails or the network changes, reopen Bluetooth setup and try again.

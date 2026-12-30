@@ -365,7 +365,8 @@ static void finish_reveal(void)
 {
     if (!s_reveal_at || esp_timer_get_time() < s_reveal_at) return;
     s_reveal_at = 0;
-    if (lc_nav_fortune_reveal(&s_nav) || lc_nav_lantern_finish(&s_nav, lantern_has_step())) render();
+    // Every reading ends on the sealed page; OK returns to the note.
+    if (lc_nav_fortune_reveal(&s_nav) || lc_nav_lantern_finish(&s_nav, true)) render();
 }
 
 static void cancel_listening(void)

@@ -50,15 +50,16 @@
 
 ### 黄历抽签图片
 
-`images/lucky-calendar/*.c` 是由 [`tools/gen_fortune_art.py`](../tools/gen_fortune_art.py) 生成的 LVGL 图片：用 Pillow 以 4 倍尺寸绘制简单矢量图形后缩小。图片为本仓库原创，请勿手动修改 C 文件。
+`images/lucky-calendar/*.c` 是由 [`tools/gen_fortune_art.py`](../tools/gen_fortune_art.py) 生成的 LVGL 图片。饼干使用本仓库原创的 [SVG](images/lucky-calendar/fortune-art.svg)，以 2 倍尺寸导出为[透明 PNG 图集](images/lucky-calendar/fortune-art.png)；签筒由 Pillow 绘制。[平安印](images/lucky-calendar/fortune-seal.png)使用[公有领域的《说文》小篆「吉」字](https://commons.wikimedia.org/wiki/File:%E5%90%89-seal.svg)，排成朱文印面。印面的原图就是 60 × 60 显示尺寸，需保留透明背景。修改饼干 SVG 后请导出 1520 × 420 的透明图集。更新任一图片后运行 `python tools/gen_fortune_art.py`，请勿手动修改生成的 C 文件。
 
 | 文件 | 尺寸与格式 | 用途 |
 | --- | --- | --- |
-| `lc_img_cookie.c` | 124 × 92，ARGB8888 | 英文抽签页：盘中未掰开的幸运饼干 |
+| `lc_img_cookie.c` | 124 × 92，ARGB8888 | 英文抽签页：露出纸条的幸运饼干 |
 | `lc_img_cookie_open.c` | 140 × 60，ARGB8888 | 英文抽签页：纸条上方掰开的饼干 |
 | `lc_img_qiantong.c` | 112 × 128，ARGB8888 | 中文抽签页：插着竹签的签筒 |
+| `lc_img_seal.c` | 60 × 60，ARGB8888 | 盖在签文上的朱红“吉”印 |
 
-三张图共占约 135 KB Flash，不额外占用 RAM：LVGL 直接从 Flash 绘制。摇签动画采用左右平移而非旋转，因为旋转需要在内部 RAM 中分配整图大小的图层缓冲。
+四张图共占约 150 KiB Flash，无需在 RAM 中保存额外的图片副本：LVGL 直接从 Flash 绘制。摇签动画采用左右平移而非旋转，因为旋转需要在内部 RAM 中分配整图大小的图层缓冲。
 
 应用音效由 `main/lc_sfx.c` 实时合成，不存储音频文件。
 
@@ -71,9 +72,9 @@
 | 封面：2027 年春节 | [英文](images/lucky-calendar/lucky-calendar-cover.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-cover.zh.png) |
 | 1. 同一天的宜忌 | [英文](images/lucky-calendar/lucky-calendar-almanac.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-almanac.zh.png) |
 | 2. 二月理发吉日 | [英文](images/lucky-calendar/lucky-calendar-haircut.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-haircut.zh.png) |
-| 3. 抽签与花灯 | [英文](images/lucky-calendar/lucky-calendar-fortune.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-fortune.zh.png) |
+| 3. 抽签盖平安印 | [英文](images/lucky-calendar/lucky-calendar-fortune.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-fortune.zh.png) |
 
-截取 Passport 模拟器里设置为 2027 年 2 月 6 日的中英文应用画面。外框、说明文字和日期标注仅用于展示，不是应用界面。这些 PNG 不编入固件。更新时，成对页面使用同一个已设置的日期，等签文完整显示后再截图，并在上传前检查两套成品。发布文案及上传说明见应用 README 的[社区发布素材](../README.zh_CN.md#社区发布素材)。
+日历页面取自设置为 2027 年 2 月 6 日的 Passport 模拟器。抽签页面取自应用的桌面 LVGL 渲染：国内站展示盖好印的签文，Global 站展示盖印前的英文提示，确保画面没有中文文字。外框、说明文字和日期标注仅用于展示，不是应用界面。这些 PNG 不编入固件。更新时，成对日历页面使用同一个日期，并在上传前检查两套成品。发布文案及上传说明见应用 README 的[社区发布素材](../README.zh_CN.md#社区发布素材)。
 
 ## 音乐与音效（music）
 

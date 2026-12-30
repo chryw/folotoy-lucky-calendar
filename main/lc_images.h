@@ -3,6 +3,7 @@
 
 #include "lvgl.h"
 
-LV_IMAGE_DECLARE(lc_img_cookie);       // closed fortune cookie on a saucer (English)
+LV_IMAGE_DECLARE(lc_img_cookie);       // closed fortune cookie (English)
 LV_IMAGE_DECLARE(lc_img_cookie_open);  // the cookie cracked in two (English)
 LV_IMAGE_DECLARE(lc_img_qiantong);     // 签筒 with bamboo sticks (Chinese)
+LV_IMAGE_DECLARE(lc_img_seal);

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="210" viewBox="0 0 760 210">
+  <defs>
+    <linearGradient id="crust" x1=".18" y1="0" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fce2a4"/><stop offset=".44" stop-color="#eeb762"/><stop offset="1" stop-color="#c47535"/>
+    </linearGradient>
+    <linearGradient id="fold" x2="0" y2="1"><stop stop-color="#863e27"/><stop offset="1" stop-color="#bd7339"/></linearGradient>
+    <radialGradient id="silk" cx="48%" cy="47%" r="62%">
+      <stop stop-color="#ffd18a"/><stop offset=".42" stop-color="#f3a156"/><stop offset=".72" stop-color="#db6240"/><stop offset="1" stop-color="#9f302a"/>
+    </radialGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#f1a64a" stop-opacity=".28"/><stop offset="1" stop-color="#f1a64a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- Closed: wide baked shell, visible folded pocket, and a paper tail. -->
+  <g transform="translate(128 0)">
+    <ellipse cx="104" cy="145" rx="72" ry="8" fill="#795042" opacity=".11"/>
+    <path d="M26 114 C31 81 53 60 81 52 C114 42 152 51 174 72 C185 83 193 103 187 118 C182 132 162 139 145 133 C125 126 116 118 105 120 C91 121 77 142 55 142 C37 142 22 133 26 114Z" fill="url(#fold)" stroke="#874621" stroke-width="2.8"/>
+    <path d="M108 119 Q139 119 166 121 L200 108 L205 124 Q168 142 129 131Z" fill="#fff3db" stroke="#bea889" stroke-width="2"/>
+    <path d="M167 127L193 116" fill="none" stroke="#bc5b4a" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M24 111 C23 93 47 62 77 52 C115 39 150 49 175 70 C186 80 194 96 190 109 C185 124 163 134 147 125 C130 116 115 106 103 111 C87 117 72 135 54 135 C37 136 25 126 24 111Z" fill="url(#crust)" stroke="#9e5529" stroke-width="2.8"/>
+    <path d="M104 51 C118 69 119 88 104 111 C112 103 127 101 141 109 C130 98 123 91 124 78 C122 65 114 54 104 51Z" fill="#a2512a" opacity=".67"/>
+    <path d="M46 96Q57 69 85 61M133 58Q159 63 174 81" fill="none" stroke="#fff1cd" stroke-width="3.6" stroke-linecap="round" opacity=".77"/>
+  </g>
+  <!-- Open: different angles and a distinct biscuit interior. -->
+  <g transform="translate(348 0)">
+    <path d="M19 97 Q19 62 51 43 Q74 29 101 44 L98 59 L87 65 L90 76 L78 85 L80 97 Q64 118 43 118 Q22 118 19 97Z" fill="url(#crust)" stroke="#995025" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M101 44 L98 59 L87 65 L90 76 L78 85 L80 97 Q72 111 53 116 L57 103 Q77 88 81 70 Q91 55 101 44Z" fill="#8b452a"/>
+    <path d="M101 44 L98 59 L87 65 L90 76 L78 85 L80 97 L70 104 Q73 94 76 87 L75 80 L84 72 L83 61Z" fill="#f3ce89"/>
+    <path d="M32 89 Q36 62 68 48" fill="none" stroke="#fff0cc" stroke-width="3.4" stroke-linecap="round" opacity=".8"/>
+    <path d="M133 62 Q158 39 188 52 Q221 67 220 92 Q213 119 178 112 Q156 108 142 112 L147 98 L135 91 L139 79 L129 74Z" fill="url(#crust)" stroke="#995025" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M133 62 L129 74 L139 79 L135 91 L147 98 L142 112 Q155 106 171 106 Q157 99 155 85 Q147 76 133 62Z" fill="#f7d793"/>
+    <path d="M148 71 Q156 77 162 93 Q170 104 184 108 Q167 106 156 106 Q158 99 150 95 L150 88 L145 83Z" fill="#a7592c"/>
+    <path d="M162 55 Q191 53 208 75" fill="none" stroke="#fff0cc" stroke-width="3.4" stroke-linecap="round" opacity=".82"/>
+    <path d="m105 86 5 5-6 4-4-4zm9 16 6 3-3 5-6-4zm8-49 3 3-3 4-4-3z" fill="#c08248"/>
+  </g>
+  <!-- Lantern: red silk ribs, warm translucent center, gold cap and hanging tassel. -->
+  <g transform="translate(591 0)">
+    <ellipse cx="82" cy="90" rx="83" ry="81" fill="url(#halo)"/>
+    <path d="M81 11v22m0 103v18" stroke="#a76b3e" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M65 35 Q82 30 98 35 L95 43 H68Z" fill="#873129" stroke="#813028" stroke-width="2"/>
+    <path d="M65 43 C40 46 20 57 16 77 C9 106 28 130 63 137 Q82 141 101 137 C136 130 154 104 147 77 C143 56 123 46 98 43Z" fill="url(#silk)" stroke="#962e27" stroke-width="3"/>
+    <g fill="none" stroke="#ac412d" stroke-width="2.15" opacity=".79">
+      <path d="M67 44C36 61 34 114 68 137M74 43C56 60 54 120 74 138M89 43C107 63 107 120 89 138M97 44C127 62 130 113 96 137"/>
+    </g>
+    <path d="M49 60Q37 72 37 90M72 55Q65 67 64 83" fill="none" stroke="#ffe0a2" stroke-width="2.7" stroke-linecap="round" opacity=".65"/>
+    <path d="M61 136 Q82 142 103 136 L99 146 Q82 152 65 146Z" fill="#962e27"/>
+    <path d="M66 142q16 4 32 0m-30-102h28" fill="none" stroke="#e8aa5e" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="81" cy="154" r="4.3" fill="#bd7939"/>
+    <path d="M77 158 L72 180 Q82 184 92 179 L85 158Z" fill="#ab3b2b"/>
+    <path d="M81 160v18m-2 -18-3 17" stroke="#e28453" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+</svg>

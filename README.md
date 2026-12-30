@@ -7,7 +7,7 @@ the month to see lunar dates and festivals, check what the almanac favors or
 avoids each day, or spot the month's lucky haircut days. For a little
 encouragement, crack a fortune cookie in English or draw a fortune stick in
 Simplified or Traditional Chinese. Then blow gently toward the mic or press OK
-to animate a paper lantern.
+to stamp it with a red seal and take your luck with you.
 
 [Try Lucky Calendar in your browser](https://apsimulator.folotoy.com/?play=403) ·
 [View the FoloToy community listing](https://ai-passport.folotoy.com/plays/403/)
@@ -25,7 +25,7 @@ BSP, and repository rules are unchanged; see the
 Use **Lucky Calendar** as the title and the opening paragraph above as the
 description. Use the [Lunar New Year cover](assets/images/lucky-calendar/lucky-calendar-cover.en.png)
 and the English [gallery in listing order](assets/README.md#lucky-calendar-listing-artwork):
-daily Favor & Avoid, haircut days, then fortune cookie and wish lantern.
+daily Favor & Avoid, haircut days, then the fortune cookie and good-luck seal.
 Select **Both editions (Standard + Motion)** and upload the
 verified merged firmware, `lucky-calendar-full.bin`.
 
@@ -49,8 +49,8 @@ is in **Settings → How to use**.
 | Day: date, lunar date, festival, haircut day, time | Previous / next day; hold UP for a fortune | Open 宜 | Month |
 | 宜 Favor | Scroll; past the end opens 忌 | — | Day |
 | 忌 Avoid | Scroll; above the top returns to 宜 | — | Day |
-| Fortune | From a note, DOWN opens the lantern | Draw; on a note, draw again | Back |
-| Lantern | — | Activate without the mic; return from the reading | Return to the note |
+| Fortune | From a note, DOWN opens the seal | Draw; on a note, draw again | Back |
+| Seal | — | Stamp without the mic; return from the sealed note | Return to the note |
 | Menu | Choose | Open | Back |
 | Settings | Choose | Change or open | Back |
 
@@ -153,10 +153,10 @@ health or relationships, and turn any hurdle into a practical next step.
 Chinese grades are 上上, 上吉 and 中吉 only; a 中吉 names a small obstacle
 together with how to handle it. A new draw never repeats the previous one.
 
-With the note open, press **DOWN** to open the paper lantern. Make a steady
-sound (a puff or hum works if loud enough), or press **OK**. English cookies and
-上上 / 上吉 sticks send the lantern upward with a chime. For a 中吉 stick, an
-already-lit revolving lantern turns to show the reading's practical advice.
+With the note open, press **DOWN** to seal it. Make a steady sound (a puff or
+hum works if loud enough), or press **OK**, and a red 吉 seal stamps the note
+with a chime. Every reading is a keeper, so the sealed note is yours to take
+along; a 中吉 stick also shows the reading's practical advice.
 Hold **OK** to return to the same note. The mic listens for about five seconds
 only on this screen and reacts to sound level, not words. No audio is saved
 or sent anywhere.

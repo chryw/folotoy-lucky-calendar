@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Generate the Lucky Calendar fortune artwork as LVGL 9 ARGB8888 images.
 
-Shapes are drawn at 4x with Pillow and downsampled for smooth edges, in the
-app palette (paper, vermilion, jade, ink). Output:
+The cookie is cut from the transparent fortune-art.png atlas, the fortune-stick
+cup is drawn at 4x with Pillow, and the seal is read from fortune-seal.png. Output:
   assets/images/lucky-calendar/lc_img_cookie.c       closed fortune cookie (EN)
   assets/images/lucky-calendar/lc_img_cookie_open.c  cracked halves (EN)
   assets/images/lucky-calendar/lc_img_qiantong.c     签筒 with bamboo sticks (CJK)
+  assets/images/lucky-calendar/lc_img_seal.c         vermilion 吉 seal
 """
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -19,11 +19,6 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "images" / "lucky-calendar"
 S = 4  # supersampling
 
-GOLD = (222, 160, 78, 255)
-GOLD_LIGHT = (243, 203, 132, 255)
-GOLD_DARK = (176, 112, 44, 255)
-OUTLINE = (128, 74, 30, 255)
-PAPER = (255, 251, 242, 255)
 VERMILION = (178, 58, 46, 255)
 VERMILION_DARK = (128, 38, 30, 255)
 BAMBOO = (219, 178, 110, 255)
@@ -40,66 +35,15 @@ def p(*xy: float) -> list[float]:
     return [v * S for v in xy]
 
 
-def arc_points(cx: float, cy: float, rx: float, ry: float, a0: float, a1: float,
-               n: int = 40) -> list[tuple[float, float]]:
-    return [((cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n))) * S,
-             (cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) * S) for i in range(n + 1)]
-
-
-def cookie_body(d: ImageDraw.ImageDraw, ox: float, oy: float, scale: float = 1.0) -> None:
-    """A folded fortune cookie: two rounded wings meeting at a central crease."""
-    def t(pts):
-        return [(ox * S + x * scale, oy * S + y * scale) for x, y in pts]
-    # Outer silhouette: upper dome, then the two wing tips curling under.
-    outline = (arc_points(50, 46, 46, 36, 180, 360) +
-               arc_points(84, 58, 12, 12, 300, 450) +
-               [(72 * S, 66 * S), (60 * S, 54 * S), (50 * S, 50 * S), (40 * S, 54 * S),
-                (28 * S, 66 * S)] +
-               arc_points(16, 58, 12, 12, 90, 240))
-    d.polygon(t(outline), fill=GOLD, outline=OUTLINE, width=int(2 * S * scale))
-    # The hollow of the fold, seen from the front.
-    hollow = [(30, 64), (40, 56), (50, 53), (60, 56), (70, 64), (60, 60), (50, 58), (40, 60)]
-    d.polygon(t([(x * S, y * S) for x, y in hollow]), fill=GOLD_DARK)
-    # Crease from the top of the dome down into the fold.
-    d.line(t([(50 * S, 14 * S), (49 * S, 30 * S), (50 * S, 52 * S)]), fill=OUTLINE,
-           width=int(2 * S * scale))
-    # Highlights on both wings.
-    d.line(t(arc_points(32, 40, 16, 18, 200, 260, 12)), fill=GOLD_LIGHT, width=int(4 * S * scale))
-    d.line(t(arc_points(68, 40, 16, 18, 280, 330, 12)), fill=GOLD_LIGHT, width=int(3 * S * scale))
-
-
-def cookie() -> Image.Image:
-    w, h = 124, 92
-    img, d = canvas(w, h)
-    # Saucer.
-    d.ellipse(p(6, 66, 118, 90), fill=(236, 223, 206, 255), outline=(201, 180, 152, 255),
-              width=2 * S)
-    d.ellipse(p(26, 71, 98, 85), outline=(214, 196, 170, 255), width=S)
-    cookie_body(d, 12, 8)
-    # Paper slip peeking out of the fold.
-    d.polygon(p(72, 66, 110, 57, 112, 64, 75, 73), fill=PAPER, outline=(207, 183, 149, 255))
-    d.line(p(84, 65, 104, 60.5), fill=VERMILION, width=S)
-    return img
-
-
-def cookie_open() -> Image.Image:
-    w, h = 140, 60
-    img, d = canvas(w, h)
-    for flip in (False, True):
-        half, hd = canvas(64, 56)
-        shell = (arc_points(36, 40, 30, 30, 180, 300) + [(48 * S, 50 * S), (40 * S, 46 * S),
-                                                           (28 * S, 52 * S)] +
-                 arc_points(12, 44, 8, 8, 90, 200))
-        hd.polygon(shell, fill=GOLD, outline=OUTLINE, width=2 * S)
-        hd.polygon(p(20, 46, 30, 42, 44, 46, 30, 48), fill=GOLD_DARK)
-        hd.line(arc_points(30, 36, 16, 18, 200, 255, 10), fill=GOLD_LIGHT, width=3 * S)
-        # Broken edge crumbs.
-        for x, y in ((50, 30), (54, 38), (47, 22)):
-            hd.ellipse(p(x - 1.5, y - 1.5, x + 1.5, y + 1.5), fill=GOLD_DARK)
-        if flip:
-            half = half.transpose(Image.FLIP_LEFT_RIGHT)
-        half = half.rotate(-12 if not flip else 12, resample=Image.BICUBIC, expand=False)
-        img.alpha_composite(half, ((76 if flip else 0) * S, 2 * S))
+def sprite(atlas: Image.Image, left: int, right: int, w: int, h: int, inset: int) -> Image.Image:
+    art = atlas.crop((left * 2, 0, right * 2, atlas.height))
+    bounds = art.getbbox()
+    if bounds is None:
+        raise ValueError(f"Empty fortune artwork region: {left}..{right}")
+    art = art.crop(bounds)
+    art.thumbnail(((w - inset * 2) * S, (h - inset * 2) * S), Image.LANCZOS)
+    img, _ = canvas(w, h)
+    img.paste(art, ((img.width - art.width) // 2, (img.height - art.height) // 2))
     return img
 
 
@@ -143,10 +87,11 @@ def qiantong() -> Image.Image:
     return img
 
 
-def to_lvgl(img: Image.Image, name: str) -> None:
-    small = img.resize((img.width // S, img.height // S), Image.LANCZOS)
-    w, h = small.size
-    raw = small.tobytes()
+def to_lvgl(img: Image.Image, name: str, *, scale: int = S) -> None:
+    if scale != 1:
+        img = img.resize((img.width // scale, img.height // scale), Image.LANCZOS)
+    w, h = img.size
+    raw = img.tobytes()
     data = bytearray(len(raw))
     data[0::4], data[1::4], data[2::4], data[3::4] = raw[2::4], raw[1::4], raw[0::4], raw[3::4]
     # LVGL ARGB8888 is stored B, G, R, A.
@@ -171,9 +116,16 @@ def to_lvgl(img: Image.Image, name: str) -> None:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    to_lvgl(cookie(), "lc_img_cookie")
-    to_lvgl(cookie_open(), "lc_img_cookie_open")
+    with Image.open(OUT / "fortune-art.png") as atlas:
+        if atlas.mode != "RGBA" or atlas.size != (1520, 420):
+            raise ValueError("fortune-art.png must be a 1520x420 transparent RGBA atlas")
+        to_lvgl(sprite(atlas, 128, 348, 124, 92, 3), "lc_img_cookie")
+        to_lvgl(sprite(atlas, 348, 591, 140, 60, 3), "lc_img_cookie_open")
     to_lvgl(qiantong(), "lc_img_qiantong")
+    with Image.open(OUT / "fortune-seal.png") as seal:
+        if seal.mode != "RGBA" or seal.size != (60, 60):
+            raise ValueError("fortune-seal.png must be a 60x60 RGBA image")
+        to_lvgl(seal, "lc_img_seal", scale=1)
     return 0
 
 

@@ -115,9 +115,9 @@ things:
   interactions or hardware requirements of the release.
 
 Write the release notes in English (and a Simplified Chinese version where the
-project is bilingual) and link them from the GitHub/GitLab release. Derive the
-user-visible summary from the release-preparation changelog so the two remain
-consistent.
+project is bilingual). Put both in the annotated tag message: the workflow
+uses the tag message as the GitHub release notes. Derive the user-visible
+summary from the release-preparation changelog so the two remain consistent.
 
 ## Related documents
 

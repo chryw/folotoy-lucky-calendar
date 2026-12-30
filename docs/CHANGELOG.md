@@ -56,3 +56,9 @@
 - Updated software-design and project README references for the new documentation structure.
 - Added the documentation catalog and task-triggered routing based on the earlier repository model.
 - Added bilingual contribution, code-of-conduct, security, and support documents tailored to this ESP-IDF and fork workflow.
+
+## v0.1.0-lucky-calendar - 2026-12-30
+
+- First Lucky Calendar GitHub release. Browse lunar dates and festivals, daily Favor and Avoid, and monthly haircut days. English, Simplified Chinese, and Traditional Chinese are available; the calendar works offline and can update over Wi-Fi.
+- Draw a Chinese fortune stick or open an English fortune cookie. Stamp the slip with a vermilion seal instead of sending a lantern; a middle-rated Chinese fortune also shows a practical next step.
+- The Creator Center package includes updated bilingual quick starts and gallery artwork. The same buttons work on both Standard and Motion editions.
