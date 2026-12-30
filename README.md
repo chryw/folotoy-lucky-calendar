@@ -2,10 +2,15 @@
 
 # Lucky Calendar · 黄历
 
-A Chinese almanac (黄历) for the FoloToy AI Passport. A month calendar leads
-to each day, which shows the date, the time, the lunar date and any festival.
-Two detail pages list what the day favors (宜) and what to avoid (忌).
-The month calendar can mark the lucky haircut days.
+Carry a traditional Chinese almanac on your FoloToy AI Passport. Flip through
+the month to see lunar dates and festivals, check what the almanac favors or
+avoids each day, or spot the month's lucky haircut days. For a little
+encouragement, crack a fortune cookie in English or draw a fortune stick in
+Simplified or Traditional Chinese. Then blow gently toward the mic or press OK
+to animate a paper lantern.
+
+[Try Lucky Calendar in your browser](https://apsimulator.folotoy.com/?play=403) ·
+[View the FoloToy community listing](https://ai-passport.folotoy.com/plays/403/)
 
 - Languages: English, 简体中文, 繁體中文
 - Data: 2023–2031 are built in; updates are available over Wi-Fi
@@ -14,6 +19,18 @@ The month calendar can mark the lucky haircut days.
 This branch replaces the baseline hardware-test demo. The board contract,
 BSP, and repository rules are unchanged; see the
 [project documentation](docs/README.md).
+
+## Community listing
+
+Use **Lucky Calendar** as the title and the opening paragraph above as the
+description. Upload the [portrait cover](assets/images/lucky-calendar/lucky-calendar-cover.png)
+showing the month's haircut days, and add the [side-by-side daily almanac preview](assets/images/lucky-calendar/lucky-calendar-almanac.png).
+Select **Both editions (Standard + Motion)** and upload the
+verified merged firmware, `lucky-calendar-full.bin`.
+
+**How to play:** Use the [standalone quick start](docs/development/release/lucky-calendar/how-to-play.en.txt).
+The [build pipeline](docs/development/ci/CI-build-and-release.md#community-preview)
+packages the firmware, listing copy, quick starts and images together.
 
 ## Pages and keys
 
@@ -192,8 +209,9 @@ docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.3 \
 - `tests/test_lucky_calendar_fonts.py`: per-language glyph coverage, icon
   glyphs and text width against the layout.
 
-`--firmware` builds the merged image `FoloToy-AI-Passport-full.bin`. To
-flash it, see [build and test](docs/development/engineering/build-and-test.md).
+`--firmware` exports `build/lucky-calendar-full.bin`, a byte-for-byte copy of the
+verified `FoloToy-AI-Passport-full.bin` used by the tooling. To flash it, see
+[build and test](docs/development/engineering/build-and-test.md).
 
 ## Source map
 

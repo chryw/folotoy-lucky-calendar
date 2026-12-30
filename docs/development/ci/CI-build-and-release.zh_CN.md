@@ -21,14 +21,37 @@
 1. **ccache 缓存恢复**：使用 `actions/cache` 缓存编译中间产物（`.ccache`），二次编译大幅提速。缓存 key 含 ref 与 commit SHA；缓存保留时间以仓库的 GitHub Actions 设置为准。
 2. **编译与验证**（ESP-IDF 5.5.3 / esp32c3）：运行与本地相同的 `./tools/validate.sh --firmware`。脚本使用 `sdkconfig.defaults` 和 `partitions.csv` 构建固件，再执行 `idf.py merge-bin`。
 3. **验证完整固件**：脚本按 `flash_args` 生成的实际偏移逐字节确认 bootloader、partition-table 和 app，确认使用 8 MB Flash，并检查当前配置的分区布局，最后输出 `build/FoloToy-AI-Passport-full.bin`。仓库默认偏移为 `0x0`、`0x8000` 和 `0x10000`；用户自定义分区表时可以改变 app 偏移。
-4. **上传 artifact**：每次成功构建都上传 `FoloToy-AI-Passport-full.bin`。应用分支 push、tag 和手动运行都会提供 Actions artifact。
+4. **上传 artifact**：每次成功构建都上传 `lucky-calendar-full.bin`，与工具保留的已验证镜像 `FoloToy-AI-Passport-full.bin` 完全一致。应用分支 push、tag 和手动运行都会提供名为 `lucky-calendar-firmware` 的 Actions artifact。
 5. **发布 tag**：只有 tag 构建完成后，独立 release job 才会下载上述 artifact 并创建 GitHub Release；应用分支 push 和手动运行不会发布 Release。
 
 构建 job 只有 `contents: read` 权限；仅 release job 在 tag 发布时获得 `contents: write`。所有 Action 均固定到完整 commit SHA，行尾注释保留对应发布版本，升级时需同时核对 SHA 与版本。
 
 ## 产物
 
-- `FoloToy-AI-Passport-full.bin`：合并后的完整固件，可直接烧录（唯一产物）。
+- `lucky-calendar-full.bin`：合并后的完整固件，可直接烧录。
+- `lucky-calendar-preview.zip`：社区投稿资料包，与上述固件一并发布。
+
+## 社区预览
+
+每次构建都会同时打包 `lucky-calendar-preview.zip`。在本地先运行
+`./tools/validate.sh --firmware`，再运行 `python3 -B tools/package_lucky_calendar.py`。
+脚本先核对固件及其验证档案，再从应用的中英文 README 读取标题和简介，连同独立的快速入门与成品竖图打包。CI 不授权、不上传至社区。
+
+已上架作品：[国内站 3802](https://ai-passport.folotoy.cn/plays/3802/) 和
+[Global 站 403](https://ai-passport.folotoy.com/plays/403/)，兼容性均为 `standard`。
+[浏览器预览](https://apsimulator.folotoy.com/?play=403)运行 Global 站最新审核通过的固件。
+
+1. 从 Release 下载（或在本地构建）`lucky-calendar-preview.zip`，打开其中的封面和预览图，确认画面与当前应用一致。
+2. 安装或更新[官方发布工具](https://ai-passport.folotoy.cn/skills/folotoy-ai-passport-publisher.zip)（1.16.0 或更高）。
+   在创作者中心为国内作品 3802 申请开启海外同步的**更新**授权，在本机兑换：
+   `FOLOTOY_AI_PASSPORT_URL=https://ai-passport.folotoy.cn python3 publisher.py authorize --code-stdin --profile cn`。
+   授权码、令牌和发布工具配置不要放入 CI 或仓库。
+3. 把版本说明分别写进中文和英文文本文件，运行
+   `python3 -B tools/publish_lucky_calendar.py --changelog-zh-file release-notes.zh.txt --changelog-en-file release-notes.en.txt`。
+   脚本先预览两站并核对 `standard` 兼容性，再依次更新国内站和 Global 站的现有作品，不创建新作品。
+   用 `--package` 指定下载的 ZIP，`--dry-run` 只预览不上传，`--publisher` 指定发布工具路径。简介和快速入门取自打包文件，版本说明单独提交。
+4. 投稿响应不明确时，先运行 `publisher.py projects --profile cn` 和 `--profile com` 查看状态，再决定是否重试。不要为了重试新建作品。
+5. Global 站通过新版审核后，先在浏览器预览验证，再把链接加到对应的 GitHub Release 说明。审核中的版本不会替换公开固件。
 
 ## 在线烧录
 
@@ -36,7 +59,7 @@
 
 `https://ai-passport.folotoy.cn/tools/web-flasher/`
 
-步骤：连接设备（USB JTAG/serial debug unit）→ 选择本 Release 的合并固件 `FoloToy-AI-Passport-full.bin` → 选择波特率（如 460800）→ 开始写入。目标是 8MB Flash 板卡，无需其它参数。
+步骤：连接设备（USB JTAG/serial debug unit）→ 选择本 Release 的合并固件 `lucky-calendar-full.bin` → 选择波特率（如 460800）→ 从 `0x0` 开始写入。目标是 8MB Flash 板卡，无需其它参数。
 
 ## Release 标题
 
@@ -73,7 +96,7 @@ tag 触发的 Release 只有在合并固件与它的 Release 说明一起发布�
 - **功能（What's new / 功能）**：本次 Release 相对上一版新增或变更的功能、行为或修复。面向用户，
   不是 commit 日志。
 - **方法（How to build / 方法）**：运行 `./tools/validate.sh --firmware` 生成并校验合并固件，
-  明确从 `0x0` 烧录的产物为 `FoloToy-AI-Passport-full.bin`。单独执行 `idf.py build`
+  明确从 `0x0` 烧录的产物为 `lucky-calendar-full.bin`。单独执行 `idf.py build`
   仅做增量编译，不生成也不校验合并完整镜像，不能作为交付命令的替代。
 - **使用（How to use / 使用）**：如何烧录（上方在线刷机工具），以及本次 Release 的关键交互或硬件
   要求。

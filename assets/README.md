@@ -80,6 +80,18 @@ a rotation, which would need a full-size layer buffer in internal RAM.
 The app's sound effects are synthesized at run time by `main/lc_sfx.c`, so no
 sound files are stored.
 
+### Lucky Calendar listing artwork
+
+The [cover](images/lucky-calendar/lucky-calendar-cover.png) and
+[almanac preview](images/lucky-calendar/lucky-calendar-almanac.png) are
+900 × 1200 PNGs for the community listing. The cover shows the month with
+haircut days marked; the preview pairs the favor and avoid screens for the
+same lunar date. All screens are English captures of Lucky Calendar in the
+Passport simulator. The frames and captions are presentation artwork, not
+part of the app. These repository
+assets are not compiled into the firmware. Use the
+[listing copy and upload notes](../README.md#community-listing) in the app README.
+
 ## Music and sound effects
 
 Store reusable music and sound-effect sources in `music/`.

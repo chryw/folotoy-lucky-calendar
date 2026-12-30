@@ -2,13 +2,21 @@
 
 # 黄历 · Lucky Calendar
 
-为 FoloToy AI Passport 设计的黄历应用。从月历进入某一天，可查看日期、时间、农历和节日；两个详情页分别列出当天的“宜”和“忌”；月历可标出适合理发的日子。
+把一本传统黄历装进 FoloToy AI Passport。翻看月历，查农历、节日和每日宜忌，也能一眼找到本月的理发吉日。想给自己一点鼓励，中文版可以摇签，英文版可以掰开幸运饼干。看完签文，对着麦克风轻轻吹气或按 OK，就能让纸花灯动起来。
+
+[在浏览器中试玩](https://apsimulator.folotoy.com/?play=403) · [查看 FoloToy 社区作品](https://ai-passport.folotoy.cn/plays/3802/)
 
 - 界面语言：English、简体中文、繁體中文
 - 数据：内置 2023–2031 年，支持通过 Wi-Fi 更新
 - 操作：三个硬件按键（UP、DOWN、OK）
 
 本分支替换了基线硬件测试 demo，板级约定、BSP 和仓库规则保持不变，详见[项目文档](docs/README.zh_CN.md)。
+
+## 社区发布素材
+
+中文标题用**黄历**，简介用上方首段。Global 站的英文标题是 **Lucky Calendar**，简介和玩法说明见[英文版](README.md#community-listing)。上传标有本月理发吉日的[竖版封面](assets/images/lucky-calendar/lucky-calendar-cover.png)，再添加[同一天的宜忌对照图](assets/images/lucky-calendar/lucky-calendar-almanac.png)。设备兼容性选择**两版通用（标准版 + Motion 版）**，固件使用已校验的合并镜像 `lucky-calendar-full.bin`。
+
+**玩法说明：** 使用独立的[中文快速入门](docs/development/release/lucky-calendar/how-to-play.zh.txt)。[构建流水线](docs/development/ci/CI-build-and-release.zh_CN.md#社区预览)会将固件、发布文案、快速入门和图片一起打包。
 
 ## 页面与按键
 
@@ -112,7 +120,7 @@ docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.3 \
 - `tests/test_lucky_calendar.c`：日期计算、数据文件、页面导航、文字格式、抽签和音效。
 - `tests/test_lucky_calendar_fonts.py`：各语言字形覆盖、图标字形，以及文字宽度是否符合布局。
 
-`--firmware` 构建合并镜像 `FoloToy-AI-Passport-full.bin`。烧录方法见[构建与测试](docs/development/engineering/build-and-test.zh_CN.md)。
+`--firmware` 导出 `build/lucky-calendar-full.bin`，与工具使用的已校验镜像 `FoloToy-AI-Passport-full.bin` 逐字节一致。烧录方法见[构建与测试](docs/development/engineering/build-and-test.zh_CN.md)。
 
 ## 源码导览
 

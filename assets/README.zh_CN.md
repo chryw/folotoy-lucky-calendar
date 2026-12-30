@@ -62,6 +62,10 @@
 
 应用音效由 `main/lc_sfx.c` 实时合成，不存储音频文件。
 
+### 黄历社区发布图片
+
+[封面](images/lucky-calendar/lucky-calendar-cover.png)与[宜忌预览](images/lucky-calendar/lucky-calendar-almanac.png)均为 900 × 1200 PNG，用于社区发布。封面展示标有理发吉日的月历，预览并排展示同一天的宜、忌两页。画面均来自 Passport 模拟器中的黄历英文界面；外框和说明文字仅用于展示，并非应用界面。这些素材不编入固件。发布文案及上传说明见应用 README 的[社区发布素材](../README.zh_CN.md#社区发布素材)。
+
 ## 音乐与音效（music）
 
 可复用的音乐与音效源码放在 `music/`。
