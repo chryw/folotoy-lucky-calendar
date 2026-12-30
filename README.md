@@ -2,13 +2,13 @@
 
 # Lucky Calendar · 黄历
 
-A Chinese almanac (黄历) for the FoloToy AI Passport. Each day shows the
-Gregorian date, the lunar date and any festival. Two detail pages list what
-the day is good for (宜) and what to avoid (忌). A haircut page marks the lucky
-haircut days of each month.
+A Chinese almanac (黄历) for the FoloToy AI Passport. A month calendar leads
+to each day, which shows the date, the time, the lunar date and any festival.
+Two detail pages list what the day favors (宜) and what to avoid (忌).
+The month calendar can mark the lucky haircut days.
 
 - Languages: English, 简体中文, 繁體中文
-- Data: all of 2027 is built in; newer years download over Wi-Fi
+- Data: 2023–2031 are built in; updates are available over Wi-Fi
 - Controls: the three hardware keys (UP, DOWN, OK)
 
 This branch replaces the baseline hardware-test demo. The board contract,
@@ -17,20 +17,59 @@ BSP, and repository rules are unchanged; see the
 
 ## Pages and keys
 
-Holding OK goes back on every page, and on Home it opens the menu.
+The pages form three levels: month → day → 宜 / 忌. Press OK to select or go
+deeper and hold OK to go back. On any calendar page, double-click UP to jump to
+today and double-click DOWN to open the month with haircut days marked. On the
+day page, hold UP to draw a fortune. Double-clicks are hard to time on this
+keypad, so the menu also opens haircut days and the fortune. The app starts on
+the month calendar. Calendar pages show no key hints; the full guide
+is in **Settings → How to use**.
 
 | Page | UP / DOWN | OK | Hold OK |
 | --- | --- | --- | --- |
-| Home: date, lunar date, festival | Previous / next day | Open 宜 | Menu |
-| 宜 Good for | Scroll; past the end opens 忌 | Haircut days | Home |
-| 忌 Avoid | Scroll; above the top returns to 宜 | Haircut days | Home |
-| Haircut days | Previous / next month | — | Back to the page it came from |
+| Month calendar | Previous / next day; hold for previous / next month | Open the day | Exit haircut mode, then menu |
+| Day: date, lunar date, festival, haircut day, time | Previous / next day; hold UP for a fortune | Open 宜 | Month |
+| 宜 Favor | Scroll; past the end opens 忌 | — | Day |
+| 忌 Avoid | Scroll; above the top returns to 宜 | — | Day |
+| Fortune | From a note, DOWN opens the lantern | Draw; on a note, draw again | Back |
+| Lantern | — | Activate without the mic; return from the reading | Return to the note |
 | Menu | Choose | Open | Back |
 | Settings | Choose | Change or open | Back |
 
-The menu has **Back to today**, **Haircut days** and **Settings**. Settings
-covers language, date and time, time zone (default US Pacific), Wi-Fi,
-almanac update, brightness and screen-off delay.
+UP and DOWN wait about 300 ms after a press to tell a single press from a
+double click, so a quick second press counts as the shortcut rather than a
+second step.
+
+List footers draw each key as an outlined keycap. A gesture is a vermilion mark
+after the key: two dots mean double-click and a bar means hold.
+
+Every page uses the same layout: the page name (Month, Day, Almanac or a
+settings page) at top left, the battery at top right, then the month or date
+being viewed. Today is always marked in solid vermilion: a filled disc in the
+month grid and a **Today** tag on the day page.
+
+The month and day pages share one selected date. In the month grid, an ink
+ring marks the selected date and weekends use deep red digits. Below the grid
+the selected date and its lunar date appear, with its festival if any. In
+haircut mode, haircut days have jade digits with a small scissors mark, and a
+card below the grid shows the same mark, the month's count and the next
+haircut day.
+
+The 宜 / 忌 pages show the date and lunar date under the page name, then the
+**Favor** or **Avoid** heading with the page number.
+
+The menu has **Back to today**, **Haircut days**, the fortune (**Fortune
+cookie** in English, **抽签** in Chinese) and **Settings**. Settings covers
+language, day page design, date and time, time zone (default US Pacific),
+Wi-Fi, almanac update, brightness, screen-off delay, sound and **How to use**. Both day
+designs keep the date group (date, lunar date, and the Today, festival and
+haircut tags) on top and the time below; **Date** enlarges the day of month and
+**Clock** enlarges the time. Both designs mark
+festivals in vermilion and haircut days in jade, and show the Gregorian date
+in red on [nationwide U.S. federal holidays][us-holidays], including observed
+days when a holiday falls on the weekend. The clock stays its usual color.
+
+[us-holidays]: https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/
 
 The 宜 and 忌 lists use 17 plain categories, such as Wedding, Travel and Move
 house, instead of the dozens of classical terms. Chinese shows them in a
@@ -61,30 +100,71 @@ steps on demand.
 file stores the lunar date, festival, 宜/忌 categories and haircut flag for
 every day.
 
-The firmware embeds 2027. Updates download the current and next year from
-this repository and keep them in NVS after a checksum check. A file replaces
-the stored copy only when its revision is newer.
+The firmware embeds 2023–2031 (about 39 KiB total). Updates check the current
+and next year in this repository. A newer revision can override a bundled
+year after validation; the firmware keeps up to two downloads in NVS
+without removing the built-in data.
 
 The files come from [6tail/lunar-python](https://github.com/6tail/lunar-python)
 (MIT), which follows the 协纪辨方书 rules used by common almanac sites. The
-2027-02-06 entry was checked against laohuangli.org.
+2027-02-06 entry was checked against laohuangli.org. Future lunar dates and
+almanac entries can be generated in advance; recommendations may differ
+from other almanacs.
 
 To regenerate or add a year:
 
 ```bash
 pip install lunar_python==1.5.2
-python tools/gen_almanac.py 2027 2028
+python tools/gen_almanac.py 2023 2024 2025 2026 2027 2028 2029 2030 2031
 ```
 
 Raise `DATA_REVISION` in `tools/gen_almanac.py` when changing published data,
 so devices replace their stored copy.
+
+## Fortune
+
+English uses an American restaurant fortune cookie: press OK to crack it open
+and read a one-line message on a paper slip with six lucky numbers. Chinese
+uses 抽签 instead: press OK to shake the 签筒, then read the stick number, its
+grade, a four-character verse and a short 解签 reading. The Chinese sticks are
+about home feng shui: light, tidiness, plants, airflow and seating.
+
+All 32 messages per language are original. Following common advice for
+fortune writing, they stay short and positive, avoid promises about money,
+health or relationships, and turn any hurdle into a practical next step.
+Chinese grades are 上上, 上吉 and 中吉 only; a 中吉 names a small obstacle
+together with how to handle it. A new draw never repeats the previous one.
+
+With the note open, press **DOWN** to open the paper lantern. Make a steady
+sound (a puff or hum works if loud enough), or press **OK**. English cookies and
+上上 / 上吉 sticks send the lantern upward with a chime. For a 中吉 stick, an
+already-lit revolving lantern turns to show the reading's practical advice.
+Hold **OK** to return to the same note. The mic listens for about five seconds
+only on this screen and reacts to sound level, not words. No audio is saved
+or sent anywhere.
+
+## Sound
+
+Short effects play through the speaker: a paper tick for each day, a page
+turn for months and 宜 / 忌, wood taps to open and go back, a rising chime for
+today, a snip for haircut days, a cookie crunch or 签筒 rattle for the
+fortune. They are synthesized on the device, so no audio files are stored.
+**Settings → Sound** sets Off, Low (default) or High. The codec sleeps after a
+few seconds of silence.
 
 ## Fonts and icons
 
 Text uses Noto Sans CJK, sans-serif only. English and 简体中文 use the SC
 font. 繁體中文 uses the TC font, so each language renders in one family with
 no mixed glyphs. Icons come from [Lucide](https://lucide.dev). Both are
-subset to the exact characters in `main/lc_text_*.c`.
+subset to the exact characters in `main/lc_text_*.c`; the Chinese fortune
+texts in `main/lc_fortune_*.c` are added only to the two styles that render
+them.
+
+The fortune cookie and 签筒 pictures are drawn by
+`tools/gen_fortune_art.py` (Pillow) into
+`assets/images/lucky-calendar/`; see
+[assets/README.md](assets/README.md#lucky-calendar-fortune-art).
 
 To regenerate after changing UI text:
 
@@ -107,8 +187,8 @@ docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.3 \
 
 `--static` runs the repository checks, glyph coverage and host tests:
 
-- `tests/test_lucky_calendar.c`: calendar math, data files, navigation and
-  text formats.
+- `tests/test_lucky_calendar.c`: calendar math, data files, navigation, text
+  formats, fortune draws and sound effects.
 - `tests/test_lucky_calendar_fonts.py`: per-language glyph coverage, icon
   glyphs and text width against the layout.
 
@@ -127,4 +207,6 @@ flash it, see [build and test](docs/development/engineering/build-and-test.md).
 | `main/lc_text_*.c` | UI text, one file per language |
 | `main/lc_net.c`, `main/lc_blufi_security.c` | Wi-Fi, SNTP, data download and BLUFI setup |
 | `main/lc_store.c`, `main/lc_time.c` | Saved settings and clock |
-| `tools/gen_almanac.py`, `tools/gen_fonts.py` | Data and font generators |
+| `main/lc_fortune*.c` | Fortune messages and draw |
+| `main/lc_sfx.c`, `main/lc_audio.c` | Sound effect synthesis and playback task |
+| `tools/gen_almanac.py`, `tools/gen_fonts.py`, `tools/gen_fortune_art.py` | Data, font and picture generators |

@@ -17,8 +17,7 @@ typedef struct {
     const lv_font_t *item_strong;  // M16 / M17: highlighted item
     const lv_font_t *lunar;        // M16 (EN) / M26 (CJK): lunar date
     const lv_font_t *digits;       // M26: date editor
-    const lv_font_t *seal;         // M24 宜/忌 seal glyph (CJK only)
-    const lv_font_t *numeral;      // M76: day of month
+    const lv_font_t *numeral;      // M76: day of month, clock
 } lc_fonts_t;
 
 const lc_fonts_t *lc_fonts(lc_lang_t lang);
@@ -26,7 +25,6 @@ const lc_fonts_t *lc_fonts(lc_lang_t lang);
 LV_FONT_DECLARE(lc_icons_12)
 LV_FONT_DECLARE(lc_icons_16)
 LV_FONT_DECLARE(lc_icons_18)
-LV_FONT_DECLARE(lc_icons_24)
 
 // Lucide icon code points as UTF-8 (ISC licence, see assets/fonts/README.md).
 #define LC_ICON_CHEVRON_UP     "\xEE\x81\xB0"  // U+E070
@@ -48,6 +46,9 @@ LV_FONT_DECLARE(lc_icons_24)
 #define LC_ICON_REFRESH        "\xEE\x85\x85"  // U+E145
 #define LC_ICON_SUN            "\xEE\x85\xB8"  // U+E178
 #define LC_ICON_TIMER          "\xEE\x87\xA0"  // U+E1E0
-#define LC_ICON_CHECK          "\xEE\x81\xAC"  // U+E06C
-#define LC_ICON_X              "\xEE\x86\xB2"  // U+E1B2
+#define LC_ICON_CIRCLE_HELP    "\xEE\x82\x82"  // U+E082
 #define LC_ICON_BLUETOOTH      "\xEE\x81\x9C"  // U+E05C
+#define LC_ICON_CLOCK          "\xEE\x82\x87"  // U+E087
+#define LC_ICON_COOKIE         "\xEE\x89\xAB"  // U+E26B
+#define LC_ICON_SCROLL_TEXT    "\xEE\x91\x9F"  // U+E45F
+#define LC_ICON_VOLUME         "\xEE\x86\xAB"  // U+E1AB volume-2

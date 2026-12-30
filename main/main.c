@@ -11,6 +11,8 @@
 #include "bsp_pins.h"
 #include "key_guard.h"
 #include "lc_almanac.h"
+#include "lc_audio.h"
+#include "lc_fortune.h"
 #include "lc_format.h"
 #include "lc_nav.h"
 #include "lc_net.h"
@@ -20,6 +22,7 @@
 #include "lc_ui.h"
 
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -35,8 +38,13 @@
 
 static const char *TAG = "lucky_calendar";
 
-extern const uint8_t ALMANAC_2027_START[] asm("_binary_2027_bin_start");
-extern const uint8_t ALMANAC_2027_END[] asm("_binary_2027_bin_end");
+#define BUNDLED_YEARS(X) \
+    X(2023) X(2024) X(2025) X(2026) X(2027) X(2028) X(2029) X(2030) X(2031)
+#define DECLARE_YEAR(y) \
+    extern const uint8_t almanac_##y##_start[] asm("_binary_" #y "_bin_start"); \
+    extern const uint8_t almanac_##y##_end[] asm("_binary_" #y "_bin_end");
+BUNDLED_YEARS(DECLARE_YEAR)
+#undef DECLARE_YEAR
 
 #define DIM_PERCENT 8
 #define BATTERY_REFRESH_US (30LL * 1000 * 1000)
@@ -47,12 +55,16 @@ typedef enum {
     EV_KEY = 0,
     EV_REFRESH,
     EV_TICK,
+    EV_REVEAL,
+    EV_LANTERN_INPUT,
 } event_type_t;
 
 typedef struct {
     event_type_t type;
     bsp_btn_t btn;
     bsp_btn_ev_t ev;
+    uint32_t listen_token;
+    bool sound_detected;
 } event_t;
 
 static QueueHandle_t s_events;
@@ -62,6 +74,10 @@ static lc_nav_t s_nav;
 static lc_prefs_t s_prefs;
 static key_guard_t s_key_guard;
 static esp_timer_handle_t s_tick_timer;
+static esp_timer_handle_t s_reveal_timer;
+static int64_t s_reveal_at;
+static uint32_t s_listen_token;
+static int64_t s_listen_until;
 static volatile bool s_ready;
 
 static int s_battery = -1;
@@ -77,13 +93,9 @@ static int s_wake_btn = -1;
 static int s_collapse_btn = -1;
 static bool s_audio_ok;
 static lc_date_t s_last_today;
+static int s_last_clock = -1;  // minutes since midnight last drawn
 
 // ---------------------------------------------------------------- data
-
-static bool owned(const uint8_t *data)
-{
-    return data && data != ALMANAC_2027_START;
-}
 
 static bool install(const uint8_t *data, size_t size)
 {
@@ -91,18 +103,34 @@ static bool install(const uint8_t *data, size_t size)
     if (lc_almanac_parse(data, size, &year) != LC_ALMANAC_OK) return false;
     const uint8_t *dropped = lc_almanac_install(&s_almanac, &year);
     if (dropped == data) return false;
-    if (owned(dropped)) free((void *)dropped);
+    free((void *)dropped);
     return true;
 }
 
 static void load_almanac(void)
 {
     lc_almanac_init(&s_almanac);
-    if (!install(ALMANAC_2027_START, (size_t)(ALMANAC_2027_END - ALMANAC_2027_START))) {
-        ESP_LOGE(TAG, "bundled 2027 almanac is invalid");
+    static const struct {
+        int year;
+        const uint8_t *start;
+        const uint8_t *end;
+    } bundled[] = {
+#define BUNDLED_ENTRY(y) { y, almanac_##y##_start, almanac_##y##_end },
+        BUNDLED_YEARS(BUNDLED_ENTRY)
+#undef BUNDLED_ENTRY
+    };
+    _Static_assert(sizeof(bundled) / sizeof(bundled[0]) == LC_ALMANAC_BUNDLED_YEARS,
+                   "almanac bundle capacity must match embedded years");
+    for (size_t i = 0; i < sizeof(bundled) / sizeof(bundled[0]); i++) {
+        lc_year_t year;
+        size_t size = (size_t)(bundled[i].end - bundled[i].start);
+        if (lc_almanac_parse(bundled[i].start, size, &year) != LC_ALMANAC_OK ||
+            year.year != bundled[i].year || !lc_almanac_add_bundled(&s_almanac, &year)) {
+            ESP_LOGE(TAG, "bundled %d almanac is invalid", bundled[i].year);
+        }
     }
-    int years[LC_STORE_MAX_YEARS + 2];
-    int count = lc_store_list_years(years, LC_STORE_MAX_YEARS + 2);
+    int years[LC_ALMANAC_CACHE_YEARS];
+    int count = lc_store_list_years(years, LC_ALMANAC_CACHE_YEARS);
     for (int i = 0; i < count; i++) {
         size_t size = 0;
         uint8_t *data = lc_store_load_year(years[i], &size);
@@ -176,8 +204,11 @@ static void render(void)
         .tz = s_prefs.tz,
         .brightness = s_prefs.brightness,
         .sleep = s_prefs.sleep,
+        .layout = s_prefs.layout,
+        .sound = s_prefs.sound,
+        .lantern_listening = s_listen_until != 0,
     };
-    view.time_valid = now(&view.today, NULL, NULL);
+    view.time_valid = now(&view.today, &view.hour, &view.minute);
     lc_net_get_status(&view.net);
     sync_detail_rows(view.today);
     if (!bsp_lvgl_lock(1000)) return;
@@ -215,6 +246,10 @@ static void enter_deep_sleep(void)
     // CW2017 and ES8311 share I2C: finish the gauge before the codec.
     log_sleep_step("CW2017", bsp_battery_sleep());
     if (s_audio_ok) {
+        if (!lc_audio_shutdown()) {
+            ESP_LOGE(TAG, "audio worker did not stop before sleep");
+            esp_restart();
+        }
         log_sleep_step("ES8311", bsp_audio_sleep());
         log_sleep_step("I2S pins", bsp_audio_prepare_deep_sleep());
     }
@@ -275,6 +310,9 @@ static void apply_setting(lc_setting_t setting)
     case LC_SET_LANGUAGE:
         s_prefs.lang = (uint8_t)((s_prefs.lang + 1) % LC_LANG_COUNT);
         break;
+    case LC_SET_LAYOUT:
+        s_prefs.layout = (uint8_t)((s_prefs.layout + 1) % LC_LAYOUT_COUNT);
+        break;
     case LC_SET_TZ:
         s_prefs.tz = (uint8_t)((s_prefs.tz + 1) % LC_TZ_COUNT);
         lc_time_set_tz(s_prefs.tz);
@@ -286,6 +324,10 @@ static void apply_setting(lc_setting_t setting)
     case LC_SET_SLEEP:
         s_prefs.sleep = (uint8_t)((s_prefs.sleep + 1) % LC_SLEEP_COUNT);
         break;
+    case LC_SET_SOUND:
+        s_prefs.sound = (uint8_t)((s_prefs.sound + 1) % LC_SOUND_COUNT);
+        lc_audio_set_volume(LC_SOUND_VOLUME[s_prefs.sound]);
+        break;
     case LC_SET_UPDATE: {
         int a, b;
         years_to_fetch(&a, &b);
@@ -296,6 +338,48 @@ static void apply_setting(lc_setting_t setting)
         return;
     }
     lc_store_save_prefs(&s_prefs);
+}
+
+// English cracks a fortune cookie; Chinese shakes a 签筒.
+static lc_sfx_id_t draw_sfx(void)
+{
+    return s_prefs.lang == LC_LANG_EN ? LC_SFX_CRACK : LC_SFX_SHAKE;
+}
+
+static bool lantern_has_step(void)
+{
+    return lc_fortune_step((lc_lang_t)s_prefs.lang, s_nav.fortune) != NULL;
+}
+
+static void reveal_after(uint32_t ms)
+{
+    s_reveal_at = esp_timer_get_time() + ms * 1000LL;
+    if (!s_reveal_timer) return;
+    esp_timer_stop(s_reveal_timer);
+    if (esp_timer_start_once(s_reveal_timer, ms * 1000ULL) != ESP_OK) {
+        ESP_LOGW(TAG, "fortune timer failed; using app tick");
+    }
+}
+
+static void finish_reveal(void)
+{
+    if (!s_reveal_at || esp_timer_get_time() < s_reveal_at) return;
+    s_reveal_at = 0;
+    if (lc_nav_fortune_reveal(&s_nav) || lc_nav_lantern_finish(&s_nav, lantern_has_step())) render();
+}
+
+static void cancel_listening(void)
+{
+    if (!s_listen_until) return;
+    s_listen_until = 0;
+    lc_audio_stop_listening();
+}
+
+static void animate_lantern(void)
+{
+    s_last_input_us = esp_timer_get_time();
+    lc_audio_play(lantern_has_step() ? LC_SFX_ENTER : LC_SFX_TODAY);
+    reveal_after(LC_LANTERN_ANIMATION_MS);
 }
 
 static void apply_effect(lc_effect_t effect)
@@ -323,8 +407,34 @@ static void apply_effect(lc_effect_t effect)
     case LC_EFFECT_PROVISION_STOP:
         lc_net_provision_stop();
         break;
+    case LC_EFFECT_FORTUNE_DRAW:
+        // Reveal the note as the closing chime starts, with or without sound.
+        reveal_after(lc_sfx_cue_ms(draw_sfx()) + 120);
+        break;
+    case LC_EFFECT_LANTERN_LISTEN:
+        if (lc_audio_listen(++s_listen_token)) {
+            s_listen_until = esp_timer_get_time() + 7000000;
+        }
+        break;
+    case LC_EFFECT_LANTERN_ACTIVATE:
+        animate_lantern();
+        break;
     default:
         break;
+    }
+}
+
+static lc_sfx_id_t sound_sfx(lc_sound_t sound)
+{
+    switch (sound) {
+    case LC_SOUND_TICK: return LC_SFX_TICK;
+    case LC_SOUND_PAGE: return LC_SFX_PAGE;
+    case LC_SOUND_ENTER: return LC_SFX_ENTER;
+    case LC_SOUND_BACK: return LC_SFX_BACK;
+    case LC_SOUND_TODAY: return LC_SFX_TODAY;
+    case LC_SOUND_SNIP: return LC_SFX_SNIP;
+    case LC_SOUND_DRAW: return draw_sfx();
+    default: return LC_SFX_NONE;
     }
 }
 
@@ -336,12 +446,10 @@ static int map_keys(bsp_btn_t btn, bsp_btn_ev_t ev, lc_key_t keys[2])
         return 1;
     case BSP_BTN_DOUBLE:
         // The driver reports two quick presses as one double click, not two clicks.
-        if (btn == BSP_BTN_OK) {
-            keys[0] = LC_KEY_OK;
-            return 1;
-        }
-        keys[0] = keys[1] = btn == BSP_BTN_UP ? LC_KEY_UP : LC_KEY_DOWN;
-        return 2;
+        keys[0] = btn == BSP_BTN_UP     ? LC_KEY_UP_DOUBLE
+                : btn == BSP_BTN_DOWN   ? LC_KEY_DOWN_DOUBLE
+                                        : LC_KEY_OK;
+        return 1;
     case BSP_BTN_LONG:
         keys[0] = btn == BSP_BTN_UP     ? LC_KEY_UP_LONG
                 : btn == BSP_BTN_DOWN   ? LC_KEY_DOWN_LONG
@@ -378,7 +486,9 @@ static void handle_key(bsp_btn_t btn, bsp_btn_ev_t ev)
     if (!count) return;
     if (s_collapse_btn == (int)btn) {
         s_collapse_btn = -1;
-        if (ev == BSP_BTN_DOUBLE) count = 1;
+        if (ev == BSP_BTN_DOUBLE) {
+            keys[0] = btn == BSP_BTN_UP ? LC_KEY_UP : btn == BSP_BTN_DOWN ? LC_KEY_DOWN : LC_KEY_OK;
+        }
     }
 
     lc_nav_ctx_t ctx;
@@ -390,9 +500,15 @@ static void handle_key(bsp_btn_t btn, bsp_btn_ev_t ev)
         lc_day_t day;
         ctx.view_has_data =
             lc_almanac_lookup(&s_almanac, lc_date_add(ctx.today, s_nav.day_offset), &day);
+        ctx.random = esp_random();
+        lc_nav_t before = s_nav;
         lc_effect_t effect = lc_nav_handle(&s_nav, keys[i], &ctx);
         if (effect.type == LC_EFFECT_NONE) continue;
+        if (before.fortune_stage == LC_FORTUNE_LANTERN) cancel_listening();
+        if (before.fortune_stage == LC_FORTUNE_DRAWING ||
+            before.fortune_stage == LC_FORTUNE_LANTERN_ANIMATING) s_reveal_at = 0;
         apply_effect(effect);
+        lc_audio_play(sound_sfx(lc_nav_sound(&before, &s_nav, keys[i], effect)));
         changed = true;
     }
     if (changed) render();
@@ -402,6 +518,11 @@ static void handle_tick(void)
 {
     int64_t t = esp_timer_get_time();
     bool redraw = false;
+    finish_reveal();
+    if (s_listen_until && t >= s_listen_until) {
+        cancel_listening();
+        redraw = true;
+    }
     if (t - s_battery_at >= BATTERY_REFRESH_US) {
         s_battery_at = t;
         int soc = bsp_battery_soc();
@@ -411,7 +532,14 @@ static void handle_tick(void)
         }
     }
     lc_date_t today;
-    bool valid = now(&today, NULL, NULL);
+    int hour = 0, minute = 0;
+    bool valid = now(&today, &hour, &minute);
+    // The month and day pages show the clock.
+    int clock = valid ? hour * 60 + minute : -1;
+    if (clock != s_last_clock) {
+        s_last_clock = clock;
+        if (s_nav.page == LC_PAGE_MONTH || s_nav.page == LC_PAGE_DAY) redraw = true;
+    }
     if (!lc_date_equal(today, s_last_today)) {
         // A new day: the home page follows "today", and it is a good moment to
         // persist the clock and refresh stale data.
@@ -437,6 +565,13 @@ static void app_task(void *arg)
         case EV_KEY: handle_key(ev.btn, ev.ev); break;
         case EV_REFRESH: render(); break;
         case EV_TICK: handle_tick(); break;
+        case EV_REVEAL: finish_reveal(); break;
+        case EV_LANTERN_INPUT:
+            if (!s_listen_until || ev.listen_token != s_listen_token) break;
+            s_listen_until = 0;
+            if (ev.sound_detected && lc_nav_lantern_activate(&s_nav)) animate_lantern();
+            render();
+            break;
         }
         xSemaphoreGive(s_data_lock);
     }
@@ -452,6 +587,19 @@ static void on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user)
     if (!s_ready) return;
     event_t e = { .type = EV_KEY, .btn = btn, .ev = ev };
     xQueueSend(s_events, &e, 0);
+}
+
+static void on_reveal(void *arg)
+{
+    (void)arg;
+    event_t e = { .type = EV_REVEAL };
+    if (s_ready) xQueueSend(s_events, &e, 0);
+}
+
+static void on_lantern_input(uint32_t token, bool triggered)
+{
+    event_t e = { .type = EV_LANTERN_INPUT, .listen_token = token, .sound_detected = triggered };
+    if (xQueueSend(s_events, &e, 0) != pdTRUE) ESP_LOGW(TAG, "lantern input event queue full");
 }
 
 static void on_tick(void *arg)
@@ -485,9 +633,11 @@ void app_main(void)
     if (restored) ESP_LOGI(TAG, "clock restored from the last saved time");
 
     if (bsp_battery_init() == ESP_OK) s_battery = bsp_battery_soc();
-    // The app is silent: keep the codec asleep to save power.
+    // The codec sleeps between sound effects; lc_audio wakes it on demand.
     s_audio_ok = bsp_audio_init() == ESP_OK;
     if (s_audio_ok) bsp_audio_sleep();
+    lc_audio_init(s_audio_ok, on_lantern_input);
+    lc_audio_set_volume(LC_SOUND_VOLUME[s_prefs.sound]);
 
     s_data_lock = xSemaphoreCreateMutex();
     s_events = xQueueCreate(12, sizeof(event_t));
@@ -519,6 +669,8 @@ void app_main(void)
         // A key released before the driver started never reports a release.
         key_guard_sync_released(&s_key_guard, bsp_button_read_mv() >= BSP_BTN_MV_RELEASED_MIN);
     }
+    const esp_timer_create_args_t reveal = { .callback = on_reveal, .name = "lc_reveal" };
+    if (esp_timer_create(&reveal, &s_reveal_timer) != ESP_OK) ESP_LOGE(TAG, "no reveal timer");
     const esp_timer_create_args_t tick = { .callback = on_tick, .name = "lc_tick" };
     if (esp_timer_create(&tick, &s_tick_timer) == ESP_OK) {
         esp_timer_start_periodic(s_tick_timer, 1000 * 1000);

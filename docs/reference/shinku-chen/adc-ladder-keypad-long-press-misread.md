@@ -82,10 +82,11 @@ time. It lives in the fork commit
   only counts as a release after it stays there for 120 ms, so a brief contact
   loss neither fires the other key nor ends the long press being held.
 
-All three are short enough to be invisible in normal use — the published press
-timing stays at 180 ms for a click and 500 ms for a long press
-(`BSP_BTN_SHORT_PRESS_MS` / `BSP_BTN_LONG_PRESS_MS`) — and together they turn the
-unstable window into a stable key.
+The decoder delays are short enough to be invisible in normal use. OK single
+clicks use a 180 ms window; UP/DOWN use a 300 ms window so the button
+component can distinguish their double-click gestures, which also delays a single
+step. Long press is 500 ms (`BSP_BTN_LONG_PRESS_MS`). Together the decoder
+delays turn the unstable window into a stable key.
 
 ## Proving it with a key-event black box
 

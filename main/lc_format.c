@@ -1,6 +1,7 @@
 #include "lc_format.h"
 
 #include <stdio.h>
+#include <string.h>
 
 // Format strings come from the language tables, whose argument order is
 // documented in lc_text.h and checked by tests/test_lucky_calendar.c.
@@ -30,21 +31,6 @@ void lc_detail_build(lc_lang_t lang, const lc_day_t *day, bool ji, lc_detail_t *
     }
 }
 
-void lc_fmt_relative(lc_lang_t lang, int32_t offset, char *buf, size_t size)
-{
-    if (offset == 0) {
-        snprintf(buf, size, "%s", S(lang, LC_STR_TODAY));
-    } else if (offset == 1) {
-        snprintf(buf, size, "%s", S(lang, LC_STR_TOMORROW));
-    } else if (offset == -1) {
-        snprintf(buf, size, "%s", S(lang, LC_STR_YESTERDAY));
-    } else if (offset > 0) {
-        snprintf(buf, size, S(lang, LC_STR_DAYS_LATER_FMT), (int)offset);
-    } else {
-        snprintf(buf, size, S(lang, LC_STR_DAYS_AGO_FMT), (int)-offset);
-    }
-}
-
 void lc_fmt_greg_line(lc_lang_t lang, lc_date_t date, char *buf, size_t size)
 {
     const lc_text_t *t = lc_text(lang);
@@ -54,6 +40,18 @@ void lc_fmt_greg_line(lc_lang_t lang, lc_date_t date, char *buf, size_t size)
     } else {
         snprintf(buf, size, t->str[LC_STR_GREG_LINE_FMT], t->month_abbr[date.month - 1],
                  date.year, weekday);
+    }
+}
+
+void lc_fmt_full_date(lc_lang_t lang, lc_date_t date, char *buf, size_t size)
+{
+    const lc_text_t *t = lc_text(lang);
+    if (lc_lang_is_cjk(lang)) {
+        snprintf(buf, size, t->str[LC_STR_FULL_DATE_FMT], date.year, date.month, date.day,
+                 t->weekday[lc_weekday(date)]);
+    } else {
+        snprintf(buf, size, t->str[LC_STR_FULL_DATE_FMT], t->weekday_abbr[lc_weekday(date)],
+                 t->month_abbr[date.month - 1], date.day, date.year);
     }
 }
 
@@ -99,9 +97,9 @@ void lc_fmt_detail_status(lc_lang_t lang, lc_date_t date, const lc_day_t *day, c
     }
 }
 
-void lc_fmt_count(lc_lang_t lang, int count, char *buf, size_t size)
+void lc_fmt_month_count(lc_lang_t lang, int count, char *buf, size_t size)
 {
-    snprintf(buf, size, S(lang, LC_STR_COUNT_FMT), count);
+    snprintf(buf, size, S(lang, LC_STR_MONTH_COUNT_FMT), count);
 }
 
 void lc_fmt_month_title(lc_lang_t lang, int year, int month, char *buf, size_t size)
@@ -143,4 +141,40 @@ void lc_fmt_sleep(lc_lang_t lang, int index, char *buf, size_t size)
 void lc_fmt_date_iso(lc_date_t date, char *buf, size_t size)
 {
     snprintf(buf, size, "%04d-%02d-%02d", date.year, date.month, date.day);
+}
+
+static bool cjk_closing(const char *p)
+{
+    // Only marks the UI text uses, so every one has a glyph.
+    static const char *const MARKS[] = { "，", "。", "、", "；", "：", "…" };
+    for (size_t i = 0; i < sizeof(MARKS) / sizeof(MARKS[0]); i++) {
+        if (strncmp(p, MARKS[i], strlen(MARKS[i])) == 0) return true;
+    }
+    return false;
+}
+
+static int utf8_len(unsigned char c)
+{
+    return c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+}
+
+void lc_fmt_cjk_wrap(const char *text, int per_line, char *buf, size_t size)
+{
+    size_t n = 0;
+    int col = 0;
+    if (!size) return;
+    for (const char *p = text; *p;) {
+        int len = utf8_len((unsigned char)*p);
+        if (col == per_line && !cjk_closing(p)) {
+            if (n + 1 >= size) break;
+            buf[n++] = '\n';
+            col = 0;
+        }
+        if (n + (size_t)len >= size) break;
+        memcpy(buf + n, p, (size_t)len);
+        n += (size_t)len;
+        p += len;
+        if (col < per_line) col++;
+    }
+    buf[n] = '\0';
 }

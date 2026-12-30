@@ -18,4 +18,6 @@ const char *const LC_TZ_POSIX[LC_TZ_COUNT] = {
 
 const uint8_t LC_BRIGHTNESS_LEVELS[LC_BRIGHTNESS_COUNT] = { 30, 50, 75, 100 };
 
+const uint8_t LC_SOUND_VOLUME[LC_SOUND_COUNT] = { 0, 55, 80 };
+
 const uint16_t LC_SLEEP_SECONDS[LC_SLEEP_COUNT] = { LC_SLEEP_ALWAYS_ON, 60, 120, 300, 600 };

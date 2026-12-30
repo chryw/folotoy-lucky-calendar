@@ -1,5 +1,6 @@
 // Host tests for the Lucky Calendar pure logic: date math, almanac data,
-// navigation, and localized formatting. Run from the repository root.
+// navigation, localized formatting, fortunes and sound effects. Run from the
+// repository root.
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,7 +9,10 @@
 #include "lc_almanac.h"
 #include "lc_calendar.h"
 #include "lc_format.h"
+#include "lc_fortune.h"
+#include "lc_mic_trigger.h"
 #include "lc_nav.h"
+#include "lc_sfx.h"
 #include "lc_text.h"
 
 static uint8_t *read_file(const char *path, size_t *size)
@@ -49,6 +53,25 @@ static void test_calendar(void)
     assert(y == 2026 && m == 12);
     lc_month_add(&y, &m, 14);
     assert(y == 2028 && m == 2);
+}
+
+static void test_us_federal_holidays(void)
+{
+    // OPM's 2027 schedule, plus actual dates of the holidays observed on weekdays.
+    const lc_date_t holidays[] = {
+        {2027, 1, 1}, {2027, 1, 18}, {2027, 2, 15}, {2027, 5, 31},
+        {2027, 6, 18}, {2027, 6, 19}, {2027, 7, 4}, {2027, 7, 5},
+        {2027, 9, 6}, {2027, 10, 11}, {2027, 11, 11}, {2027, 11, 25},
+        {2027, 12, 24}, {2027, 12, 25}, {2027, 12, 31},
+    };
+    int next = 0;
+    for (lc_date_t date = D(2027, 1, 1); date.year == 2027; date = lc_date_add(date, 1)) {
+        bool expected = next < (int)(sizeof(holidays) / sizeof(holidays[0])) &&
+                        lc_date_equal(date, holidays[next]);
+        assert(lc_is_us_federal_holiday(date) == expected);
+        if (expected) next++;
+    }
+    assert(!lc_is_us_federal_holiday(D(2020, 6, 19)));
 }
 
 static void test_almanac(lc_almanac_t *almanac, uint8_t **files)
@@ -116,12 +139,28 @@ static void test_almanac(lc_almanac_t *almanac, uint8_t **files)
     assert(cats[0] == LC_CAT_WEDDING && cats[1] == LC_CAT_HAIRCUT);
 }
 
-static void test_detail_capacity(const lc_almanac_t *almanac)
+static void test_bundled_years(void)
 {
-    for (int y = 2027; y <= 2028; y++) {
+    lc_almanac_t almanac;
+    lc_almanac_init(&almanac);
+    uint8_t *files[LC_ALMANAC_BUNDLED_YEARS];
+    for (int y = 2023; y <= 2031; y++) {
+        char path[32];
+        snprintf(path, sizeof(path), "data/almanac/%d.bin", y);
+        size_t size;
+        uint8_t *file = read_file(path, &size);
+        files[y - 2023] = file;
+        lc_year_t year;
+        assert(lc_almanac_parse(file, size, &year) == LC_ALMANAC_OK && year.year == y);
+        assert(lc_almanac_add_bundled(&almanac, &year));
+    }
+    for (int y = 2023; y <= 2031; y++) {
         for (int i = 0; i < lc_days_in_year(y); i++) {
             lc_day_t day;
-            assert(lc_almanac_lookup(almanac, lc_date_add(D(y, 1, 1), i), &day));
+            assert(lc_almanac_lookup(&almanac, lc_date_add(D(y, 1, 1), i), &day));
+            assert(!(day.yi & day.ji));
+            assert(((day.flags & LC_DAY_FLAG_HAIRCUT) != 0) ==
+                   ((day.yi & (1u << LC_CAT_HAIRCUT)) != 0));
             for (int ji = 0; ji < 2; ji++) {
                 lc_detail_t cjk;
                 lc_detail_build(LC_LANG_ZH_HANS, &day, ji, &cjk);
@@ -130,11 +169,35 @@ static void test_detail_capacity(const lc_almanac_t *almanac)
             }
         }
     }
+    lc_day_t day;
+    assert(lc_almanac_lookup(&almanac, D(2026, 12, 29), &day));
+    // The Hong Kong Observatory's 2031 conversion table places New Year on Jan 23.
+    assert(lc_almanac_lookup(&almanac, D(2031, 1, 23), &day));
+    assert(day.lunar_month == 1 && day.lunar_day == 1 && day.festival == LC_FEST_SPRING);
+
+    const lc_year_t bundled = *lc_almanac_find_year(&almanac, 2026);
+    uint8_t cached[3];
+    lc_year_t update = bundled;
+    update.data = &cached[0];
+    assert(lc_almanac_install(&almanac, &update) == update.data);
+    update.revision++;
+    assert(lc_almanac_install(&almanac, &update) == NULL);
+    assert(lc_almanac_find_year(&almanac, 2026)->data == update.data);
+    for (int y = 2032; y <= 2033; y++) {
+        lc_year_t future = { .year = (uint16_t)y, .data = &cached[y - 2031] };
+        assert(lc_almanac_install(&almanac, &future) == (y == 2032 ? NULL : update.data));
+    }
+    assert(lc_almanac_find_year(&almanac, 2026)->data == bundled.data);
+    assert(lc_almanac_lookup(&almanac, D(2023, 1, 1), &day));
+    assert(lc_almanac_lookup(&almanac, D(2031, 12, 31), &day));
+    assert(!lc_almanac_lookup(&almanac, D(2022, 12, 31), &day));
+
+    for (int i = 0; i < LC_ALMANAC_BUNDLED_YEARS; i++) free(files[i]);
 }
 
 static lc_nav_ctx_t ctx_for(lc_date_t today)
 {
-    lc_nav_ctx_t ctx = { today, 9, 30, true };
+    lc_nav_ctx_t ctx = { today, 9, 30, true, 0 };
     return ctx;
 }
 
@@ -144,13 +207,49 @@ static void test_nav(void)
     lc_nav_init(&nav);
     lc_nav_ctx_t ctx = ctx_for(D(2027, 2, 6));
 
+    // The month calendar is the top level; UP/DOWN move the selected day.
+    assert(nav.page == LC_PAGE_MONTH && !nav.haircut);
     assert(lc_nav_handle(&nav, LC_KEY_DOWN, &ctx).type == LC_EFFECT_RENDER);
     assert(nav.day_offset == 1);
-    assert(lc_nav_handle(&nav, LC_KEY_UP, &ctx).type == LC_EFFECT_RENDER);
-    assert(lc_nav_handle(&nav, LC_KEY_UP, &ctx).type == LC_EFFECT_RENDER);
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
     assert(nav.day_offset == -1);
 
-    // No data: OK does nothing.
+    // Long UP/DOWN change month and clamp the day: Jan 31 -> Feb 28 -> Jan 28.
+    ctx.today = D(2027, 1, 31);
+    nav.day_offset = 0;
+    lc_nav_handle(&nav, LC_KEY_DOWN_LONG, &ctx);
+    assert(lc_date_equal(lc_date_add(ctx.today, nav.day_offset), D(2027, 2, 28)));
+    lc_nav_handle(&nav, LC_KEY_UP_LONG, &ctx);
+    lc_nav_handle(&nav, LC_KEY_UP_LONG, &ctx);
+    assert(lc_date_equal(lc_date_add(ctx.today, nav.day_offset), D(2026, 12, 28)));
+    ctx.today = D(2027, 2, 6);
+    nav.day_offset = -1;
+
+    // DOWN x2 opens haircut mode in place; HOLD leaves it first.
+    lc_nav_handle(&nav, LC_KEY_DOWN_DOUBLE, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && nav.haircut && nav.day_offset == -1);
+    lc_nav_handle(&nav, LC_KEY_DOWN_DOUBLE, &ctx);
+    assert(nav.haircut);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && !nav.haircut);
+    // UP x2 returns the month to today.
+    nav.day_offset = 40;
+    lc_nav_handle(&nav, LC_KEY_UP_DOUBLE, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && nav.day_offset == 0);
+    nav.day_offset = -1;
+
+    // OK opens the selected day; HOLD returns to the month.
+    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(nav.page == LC_PAGE_DAY && nav.day_offset == -1);
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    assert(nav.day_offset == 0);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && nav.day_offset == 0);
+    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    nav.day_offset = -1;
+
+    // No data: the day page cannot open details.
     ctx.view_has_data = false;
     assert(lc_nav_handle(&nav, LC_KEY_OK, &ctx).type == LC_EFFECT_NONE);
     ctx.view_has_data = true;
@@ -172,41 +271,59 @@ static void test_nav(void)
     // UP at the top of 忌 returns to the bottom of 宜.
     lc_nav_handle(&nav, LC_KEY_UP, &ctx);
     assert(nav.page == LC_PAGE_YI && nav.scroll == 3);
-
-    // OK opens haircut days for the viewed month; HOLD returns to the page.
-    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
-    assert(nav.page == LC_PAGE_HAIRCUT && nav.haircut_year == 2027 && nav.haircut_month == 2);
-    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
-    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
-    assert(nav.haircut_year == 2026 && nav.haircut_month == 12);
-    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    // Only UP/DOWN switch 宜/忌; HOLD goes back to the same day.
+    assert(lc_nav_handle(&nav, LC_KEY_OK, &ctx).type == LC_EFFECT_NONE);
     assert(nav.page == LC_PAGE_YI);
     lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
-    assert(nav.page == LC_PAGE_HOME && nav.day_offset == -1);
+    assert(nav.page == LC_PAGE_DAY && nav.day_offset == -1);
+    // DOWN x2 opens the haircut month from the day page; UP x2 opens today.
+    lc_nav_handle(&nav, LC_KEY_DOWN_DOUBLE, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && nav.haircut && nav.day_offset == -1);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    nav.page = LC_PAGE_JI;
+    lc_nav_handle(&nav, LC_KEY_UP_DOUBLE, &ctx);
+    assert(nav.page == LC_PAGE_DAY && nav.day_offset == 0 && nav.scroll == 0);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MONTH);
 
-    // Menu: back to today.
+    // HOLD on the month opens the menu; Back to today shows today's page.
     lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
     assert(nav.page == LC_PAGE_MENU && nav.menu_sel == LC_MENU_TODAY);
     lc_nav_handle(&nav, LC_KEY_OK, &ctx);
-    assert(nav.page == LC_PAGE_HOME && nav.day_offset == 0);
-
-    // Menu wraps; haircut from the menu returns to the menu.
+    assert(nav.page == LC_PAGE_DAY && nav.day_offset == 0);
     lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
-    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
-    assert(nav.menu_sel == LC_MENU_SETTINGS);
-    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
-    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
-    assert(nav.page == LC_PAGE_HAIRCUT);
     lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
     assert(nav.page == LC_PAGE_MENU);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MONTH);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
 
-    // Settings rows emit effects; Date and Wi-Fi open pages.
-    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    // The menu wraps; a double click in a list is two steps.
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
+    assert(nav.menu_sel == LC_MENU_SETTINGS);
+    lc_nav_handle(&nav, LC_KEY_DOWN_DOUBLE, &ctx);
+    assert(nav.page == LC_PAGE_MENU && nav.menu_sel == LC_MENU_HAIRCUT);
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
+    assert(nav.menu_sel == LC_MENU_SETTINGS);
     lc_nav_handle(&nav, LC_KEY_OK, &ctx);
     assert(nav.page == LC_PAGE_SETTINGS && nav.settings_sel == LC_SET_LANGUAGE);
+    // How to use opens from the last setting and returns to it.
+    lc_nav_handle(&nav, LC_KEY_UP, &ctx);
+    assert(nav.settings_sel == LC_SET_HELP);
+    assert(lc_nav_handle(&nav, LC_KEY_OK, &ctx).type == LC_EFFECT_RENDER);
+    assert(nav.page == LC_PAGE_HELP);
+    assert(lc_nav_handle(&nav, LC_KEY_UP_DOUBLE, &ctx).type == LC_EFFECT_NONE);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_SETTINGS && nav.settings_sel == LC_SET_HELP);
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
     lc_effect_t e = lc_nav_handle(&nav, LC_KEY_OK, &ctx);
     assert(e.type == LC_EFFECT_SETTING && e.arg == LC_SET_LANGUAGE);
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    e = lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(e.type == LC_EFFECT_SETTING && e.arg == LC_SET_LAYOUT);
 
+    // The Date and Wi-Fi rows open pages.
     // Date editor: Jan 31 -> Feb clamps to the 28th; long press steps by 10.
     ctx.today = D(2027, 1, 31);
     lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
@@ -280,14 +397,13 @@ static void test_text_tables(void)
         } else {
             for (int i = 0; i < 12; i++) assert(t->month_abbr[i] && t->month_long[i]);
         }
-        expect_conversions(t->str[LC_STR_DAYS_LATER_FMT], "d");
-        expect_conversions(t->str[LC_STR_DAYS_AGO_FMT], "d");
         expect_conversions(t->str[LC_STR_GREG_LINE_FMT], cjk ? "dds" : "sds");
+        expect_conversions(t->str[LC_STR_FULL_DATE_FMT], cjk ? "ddds" : "ssdd");
         expect_conversions(t->str[LC_STR_DETAIL_STATUS_FMT], cjk ? "dds" : "sds");
         expect_conversions(t->str[LC_STR_MONTH_TITLE_FMT], cjk ? "dd" : "sd");
         expect_conversions(t->str[LC_STR_NEXT_GOOD_FMT], cjk ? "dds" : "sds");
         expect_conversions(t->str[LC_STR_NO_DATA_FMT], "d");
-        expect_conversions(t->str[LC_STR_COUNT_FMT], "d");
+        expect_conversions(t->str[LC_STR_MONTH_COUNT_FMT], "d");
         expect_conversions(t->str[LC_STR_SLEEP_MIN_FMT], "d");
         if (!cjk) {
             expect_conversions(t->str[LC_STR_LUNAR_FMT], "dd");
@@ -317,12 +433,12 @@ static void test_format(void)
     assert(strcmp(buf, "Feb 2027 \xC2\xB7 Saturday") == 0);
     lc_fmt_greg_line(LC_LANG_ZH_HANS, D(2027, 2, 6), buf, sizeof(buf));
     assert(strcmp(buf, "2027年2月 · 星期六") == 0);
-    lc_fmt_relative(LC_LANG_EN, 5, buf, sizeof(buf));
-    assert(strcmp(buf, "In 5 days") == 0);
-    lc_fmt_relative(LC_LANG_ZH_HANT, -3, buf, sizeof(buf));
-    assert(strcmp(buf, "3天前") == 0);
+    lc_fmt_full_date(LC_LANG_EN, D(2026, 12, 29), buf, sizeof(buf));
+    assert(strcmp(buf, "Tue, Dec 29, 2026") == 0);
+    lc_fmt_full_date(LC_LANG_ZH_HANT, D(2026, 12, 29), buf, sizeof(buf));
+    assert(strcmp(buf, "2026年12月29日 星期二") == 0);
     lc_fmt_next_good(LC_LANG_ZH_HANT, D(2027, 2, 9), buf, sizeof(buf));
-    assert(strcmp(buf, "下個吉日：2月9日 週二") == 0);
+    assert(strcmp(buf, "下一個：2月9日 週二") == 0);
     lc_fmt_sleep(LC_LANG_EN, 0, buf, sizeof(buf));
     assert(strcmp(buf, "Always on") == 0);
     lc_fmt_sleep(LC_LANG_ZH_HANS, LC_DEFAULT_SLEEP, buf, sizeof(buf));
@@ -339,16 +455,204 @@ static void test_format(void)
     assert(detail.items == 7 && detail.rows == 4 && detail.visible_rows == LC_DETAIL_CJK_ROWS);
 }
 
+static void test_fortune_nav(void)
+{
+    lc_nav_t nav;
+    lc_nav_init(&nav);
+    lc_nav_ctx_t ctx = ctx_for(D(2027, 2, 6));
+
+    // The menu opens the haircut month and the fortune page.
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    assert(nav.menu_sel == LC_MENU_HAIRCUT);
+    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(nav.page == LC_PAGE_MONTH && nav.haircut);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MENU);
+    nav.menu_sel = LC_MENU_FORTUNE;
+    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(nav.page == LC_PAGE_FORTUNE && nav.fortune_stage == LC_FORTUNE_CLOSED);
+
+    // OK draws; keys wait for the reveal; OK on the note draws a different one.
+    ctx.random = 12345;
+    lc_nav_t before = nav;
+    lc_effect_t e = lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(e.type == LC_EFFECT_FORTUNE_DRAW && e.arg == nav.fortune);
+    assert(nav.fortune_stage == LC_FORTUNE_DRAWING && nav.fortune_seed == 12345);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_OK, e) == LC_SOUND_DRAW);
+    assert(lc_nav_handle(&nav, LC_KEY_OK, &ctx).type == LC_EFFECT_NONE);
+    assert(lc_nav_fortune_reveal(&nav) && nav.fortune_stage == LC_FORTUNE_OPEN);
+    assert(!lc_nav_fortune_reveal(&nav));
+    int first = nav.fortune;
+    e = lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(e.type == LC_EFFECT_FORTUNE_DRAW && nav.fortune != first);
+    // HOLD returns to the menu on its row; a late reveal changes nothing.
+    before = nav;
+    e = lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_MENU && nav.menu_sel == LC_MENU_FORTUNE);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_HOLD, e) == LC_SOUND_BACK);
+    assert(!lc_nav_fortune_reveal(&nav));
+
+    // Long UP on the day page opens it too, and HOLD returns to that day.
+    nav.page = LC_PAGE_DAY;
+    nav.day_offset = 3;
+    lc_nav_handle(&nav, LC_KEY_UP_LONG, &ctx);
+    assert(nav.page == LC_PAGE_FORTUNE && nav.fortune_stage == LC_FORTUNE_CLOSED);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.page == LC_PAGE_DAY && nav.day_offset == 3);
+
+    // Sounds: one day is a tick, a month jump a page turn, today a chime.
+    before = nav;
+    e = lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_DOWN, e) == LC_SOUND_TICK);
+    nav.page = LC_PAGE_MONTH;
+    before = nav;
+    e = lc_nav_handle(&nav, LC_KEY_DOWN_LONG, &ctx);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_DOWN_LONG, e) == LC_SOUND_PAGE);
+    before = nav;
+    e = lc_nav_handle(&nav, LC_KEY_UP_DOUBLE, &ctx);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_UP_DOUBLE, e) == LC_SOUND_TODAY);
+    before = nav;
+    e = lc_nav_handle(&nav, LC_KEY_DOWN_DOUBLE, &ctx);
+    assert(lc_nav_sound(&before, &nav, LC_KEY_DOWN_DOUBLE, e) == LC_SOUND_SNIP);
+}
+
+static void test_fortunes(void)
+{
+    static const lc_lang_t LANGS[] = { LC_LANG_EN, LC_LANG_ZH_HANS, LC_LANG_ZH_HANT };
+    for (int l = 0; l < 3; l++) {
+        bool cjk = lc_lang_is_cjk(LANGS[l]);
+        for (int i = 0; i < LC_FORTUNE_COUNT; i++) {
+            const lc_fortune_t *f = lc_fortune_get(LANGS[l], i);
+            assert(f->verse && f->verse[0]);
+            // CJK: a two-line verse and a reading; English: just the message.
+            assert(cjk ? (f->note && strchr(f->verse, '\n')) : !f->note);
+        }
+    }
+    assert(lc_fortune_grade(0) == LC_FORTUNE_TOP && lc_fortune_grade(8) == LC_FORTUNE_GOOD);
+    assert(lc_fortune_grade(LC_FORTUNE_COUNT - 1) == LC_FORTUNE_FAIR);
+
+    // Draws stay in range and never repeat the previous one.
+    int prev = -1;
+    uint32_t r = 1;
+    for (int i = 0; i < 2000; i++) {
+        r = r * 1103515245u + 12345u;
+        int next = lc_fortune_draw(prev, r);
+        assert(next >= 0 && next < LC_FORTUNE_COUNT && next != prev);
+        prev = next;
+    }
+    for (uint32_t seed = 0; seed < 500; seed++) {
+        uint8_t n[LC_LUCKY_NUMBERS];
+        lc_fortune_lucky_numbers(seed * 2654435761u, n);
+        for (int i = 0; i < LC_LUCKY_NUMBERS; i++) {
+            assert(n[i] >= 1 && n[i] <= 49);
+            if (i) assert(n[i] > n[i - 1]);
+        }
+    }
+
+    // 解签 wrapping: closing punctuation hangs instead of starting a line.
+    char buf[128];
+    lc_fmt_cjk_wrap("一二三，四五六。", 3, buf, sizeof(buf));
+    assert(strcmp(buf, "一二三，\n四五六。") == 0);
+    lc_fmt_cjk_wrap("一二三四五六七", 3, buf, sizeof(buf));
+    assert(strcmp(buf, "一二三\n四五六\n七") == 0);
+    lc_fmt_cjk_wrap("一二三四", 3, buf, 8);  // truncates on a whole character
+    assert(strcmp(buf, "一二") == 0);
+}
+
+static void test_sfx(void)
+{
+    for (int id = LC_SFX_TICK; id < LC_SFX_COUNT; id++) {
+        lc_sfx_t s;
+        lc_sfx_start(&s, (lc_sfx_id_t)id, 7);
+        int16_t chunk[240];
+        uint32_t total = 0;
+        int peak = 0;
+        int n;
+        while ((n = lc_sfx_fill(&s, chunk, 240)) > 0) {
+            total += (uint32_t)n;
+            for (int i = 0; i < n; i++) {
+                int a = chunk[i] < 0 ? -chunk[i] : chunk[i];
+                if (a > peak) peak = a;
+            }
+            assert(total < LC_SFX_RATE * 2);
+        }
+        uint32_t ms = lc_sfx_length_ms((lc_sfx_id_t)id);
+        assert(ms > 0 && ms < 1500 && lc_sfx_cue_ms((lc_sfx_id_t)id) <= ms);
+        assert(total + LC_SFX_RATE / 100 >= ms * LC_SFX_RATE / 1000);
+        assert(peak > 1000);  // audible, not silence
+    }
+}
+
+static void test_lantern(void)
+{
+    lc_nav_t nav;
+    lc_nav_init(&nav);
+    nav.page = LC_PAGE_FORTUNE;
+    lc_nav_ctx_t ctx = ctx_for(D(2027, 2, 6));
+    assert(lc_nav_handle(&nav, LC_KEY_DOWN, &ctx).type == LC_EFFECT_NONE);
+    nav.fortune_stage = LC_FORTUNE_OPEN;
+    nav.fortune = 24;
+    assert(lc_nav_handle(&nav, LC_KEY_DOWN, &ctx).type == LC_EFFECT_LANTERN_LISTEN);
+    lc_nav_handle(&nav, LC_KEY_HOLD, &ctx);
+    assert(nav.fortune_stage == LC_FORTUNE_OPEN && !lc_nav_lantern_activate(&nav));
+
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    assert(lc_nav_handle(&nav, LC_KEY_OK, &ctx).type == LC_EFFECT_LANTERN_ACTIVATE);
+    assert(!lc_nav_lantern_activate(&nav)); // a late mic event cannot activate twice
+    assert(lc_fortune_step(LC_LANG_ZH_HANT, nav.fortune));
+    assert(lc_nav_lantern_finish(&nav, true) && nav.fortune_stage == LC_FORTUNE_LANTERN_STEP);
+    lc_nav_handle(&nav, LC_KEY_OK, &ctx);
+    assert(nav.fortune_stage == LC_FORTUNE_OPEN && nav.fortune == 24);
+
+    assert(!lc_fortune_step(LC_LANG_EN, 24) && !lc_fortune_step(LC_LANG_ZH_HANS, 23));
+    for (int i = LC_FORTUNE_FAIR_START; i < LC_FORTUNE_COUNT; i++) {
+        const char *hans = lc_fortune_step(LC_LANG_ZH_HANS, i);
+        const char *hant = lc_fortune_step(LC_LANG_ZH_HANT, i);
+        assert(hans && hans[0] && hant && hant[0]);
+    }
+    lc_nav_handle(&nav, LC_KEY_DOWN, &ctx);
+    assert(lc_nav_lantern_activate(&nav));
+    assert(lc_nav_lantern_finish(&nav, false) && nav.fortune_stage == LC_FORTUNE_OPEN);
+    assert(nav.fortune == 24);
+}
+
+static bool feed_level(lc_mic_trigger_t *trigger, int amplitude)
+{
+    int16_t pcm[LC_MIC_FRAME_SAMPLES];
+    for (int i = 0; i < LC_MIC_FRAME_SAMPLES; i++) pcm[i] = 1400 + (i % 2 ? amplitude : -amplitude);
+    return lc_mic_trigger_feed(trigger, pcm);
+}
+
+static void test_mic_trigger(void)
+{
+    lc_mic_trigger_t trigger = {0};
+    for (int i = 0; i < LC_MIC_BASELINE_FRAMES; i++) assert(!feed_level(&trigger, 400));
+    // Steady ambient noise and short transients must not activate the lantern.
+    for (int i = 0; i < 40; i++) assert(!feed_level(&trigger, 700));
+    assert(!feed_level(&trigger, 9000));
+    assert(!feed_level(&trigger, 400));
+    for (int i = 1; i < LC_MIC_TRIGGER_FRAMES; i++) assert(!feed_level(&trigger, 1600));
+    assert(feed_level(&trigger, 1600));
+}
+
 int main(void)
 {
     lc_almanac_t almanac;
     uint8_t *files[2] = { 0 };
     test_calendar();
+    test_us_federal_holidays();
     test_almanac(&almanac, files);
-    test_detail_capacity(&almanac);
+    test_bundled_years();
     test_nav();
     test_text_tables();
     test_format();
+    test_fortune_nav();
+    test_lantern();
+    test_mic_trigger();
+    test_fortunes();
+    test_sfx();
     free(files[0]);
     free(files[1]);
     puts("test_lucky_calendar: PASS");

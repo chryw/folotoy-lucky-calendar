@@ -7,7 +7,7 @@ so new data never needs glyphs the bundled fonts lack.
 
 Usage:
     pip install lunar_python==1.5.2
-    python tools/gen_almanac.py 2027 2028
+    python tools/gen_almanac.py 2023 2024 2025 2026 2027 2028 2029 2030 2031
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ DATA_REVISION = 1
 # LC_CAT_* in main/lc_almanac.h.
 CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
     ("wedding", ("嫁娶", "纳采", "订盟", "冠笄", "问名", "纳婿", "归宁", "合帐", "裁衣")),
-    ("prayer", ("祭祀", "祈福", "开光", "斋醮", "安香", "求嗣", "塑绘", "造庙", "普渡", "谢土", "解除")),
-    ("travel", ("出行", "赴任", "归岫")),
+    ("prayer", ("祭祀", "祈福", "开光", "斋醮", "安香", "求嗣", "塑绘", "造庙", "普渡", "谢土", "解除", "酬神")),
+    ("travel", ("出行", "赴任", "归岫", "乘船")),
     ("move", ("入宅", "移徙", "出火", "进人口", "分居")),
     ("ground", ("动土", "起基", "掘井", "开池", "开渠", "放水", "筑堤", "塞穴", "平治道涂", "造桥", "定磉")),
     ("build", ("修造", "上梁", "竖柱", "盖屋", "拆卸", "安门", "作梁", "补垣", "坏垣", "破屋", "修饰垣墙",
@@ -53,7 +53,7 @@ CATEGORIES: list[tuple[str, tuple[str, ...]]] = [
 TERM_TO_CATEGORY = {term: index for index, (_, terms) in enumerate(CATEGORIES) for term in terms}
 HAIRCUT_CATEGORY = 11
 NOTHING_ADVISED = "诸事不宜"
-IGNORED_TERMS = {"馀事勿取", "无"}
+IGNORED_TERMS = {"馀事勿取", "无", "雇佣"}  # Hiring has no matching display category.
 HAIRCUT_TERMS = {"理发", "剃头"}
 
 FLAG_HAIRCUT = 0x01

@@ -83,22 +83,32 @@ void lc_almanac_init(lc_almanac_t *almanac)
     memset(almanac, 0, sizeof(*almanac));
 }
 
+bool lc_almanac_add_bundled(lc_almanac_t *almanac, const lc_year_t *year)
+{
+    if (almanac->count != almanac->bundled_count ||
+        almanac->bundled_count >= LC_ALMANAC_BUNDLED_YEARS ||
+        lc_almanac_find_year(almanac, year->year)) return false;
+    almanac->years[almanac->count++] = *year;
+    almanac->bundled_count++;
+    return true;
+}
+
 const uint8_t *lc_almanac_install(lc_almanac_t *almanac, const lc_year_t *year)
 {
-    for (int i = 0; i < almanac->count; i++) {
+    const lc_year_t *existing = lc_almanac_find_year(almanac, year->year);
+    if (existing && existing->revision >= year->revision) return year->data;
+    for (int i = almanac->bundled_count; i < almanac->count; i++) {
         if (almanac->years[i].year != year->year) continue;
-        if (almanac->years[i].revision >= year->revision) return year->data;
         const uint8_t *old = almanac->years[i].data;
         almanac->years[i] = *year;
         return old;
     }
-    if (almanac->count < LC_ALMANAC_MAX_YEARS) {
+    if (almanac->count - almanac->bundled_count < LC_ALMANAC_CACHE_YEARS) {
         almanac->years[almanac->count++] = *year;
         return NULL;
     }
-    // Full: drop the oldest year.
-    int oldest = 0;
-    for (int i = 1; i < almanac->count; i++) {
+    int oldest = almanac->bundled_count;
+    for (int i = oldest + 1; i < almanac->count; i++) {
         if (almanac->years[i].year < almanac->years[oldest].year) oldest = i;
     }
     if (almanac->years[oldest].year > year->year) return year->data;
@@ -109,7 +119,7 @@ const uint8_t *lc_almanac_install(lc_almanac_t *almanac, const lc_year_t *year)
 
 const lc_year_t *lc_almanac_find_year(const lc_almanac_t *almanac, int year)
 {
-    for (int i = 0; i < almanac->count; i++) {
+    for (int i = almanac->count - 1; i >= 0; i--) {
         if (almanac->years[i].year == year) return &almanac->years[i];
     }
     return NULL;

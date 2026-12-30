@@ -69,8 +69,12 @@ void vTaskDelay(TickType_t ticks) {
     (void)ticks; ++delay_calls;
 }
 esp_err_t iot_button_create(const button_config_t *cfg, const button_driver_t *driver, button_handle_t *h) {
-    // 判定门限必须由 BSP 显式下发(bsp_pins.h),不能退回组件默认的 180 / 1500ms。
-    assert(cfg->short_press_time == BSP_BTN_SHORT_PRESS_MS);
+    const bsp_adc_button_t *adc_button = (const bsp_adc_button_t *)driver;
+    // UP/DOWN need the longer click window so the component can detect their double-click.
+    uint16_t short_press = adc_button->index == BSP_BTN_OK
+                               ? BSP_BTN_SHORT_PRESS_MS
+                               : BSP_BTN_ARROW_SHORT_PRESS_MS;
+    assert(cfg->short_press_time == short_press);
     assert(cfg->long_press_time == BSP_BTN_LONG_PRESS_MS);
     if (++create_calls == fail_create) return ESP_ERR_NO_MEM;
     for (int i = 0; i < BSP_BTN_COUNT; ++i) {

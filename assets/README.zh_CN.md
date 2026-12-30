@@ -17,13 +17,14 @@
 
 ### 黄历字体与图标
 
-`fonts/lucky-calendar/*.c` 是由 [`tools/gen_fonts.py`](../tools/gen_fonts.py) 生成的 LVGL 字体，请勿手动修改；约占 315 KB Flash。
+`fonts/lucky-calendar/*.c` 是由 [`tools/gen_fonts.py`](../tools/gen_fonts.py) 生成的 LVGL 字体，请勿手动修改；约占 820 KB Flash。
 
 | 来源 | 版本 | 许可 | 用途 |
 | --- | --- | --- | --- |
 | [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk) Regular 与 Medium OTF | noto-cjk 提交 `f8d1575`，脚本中固定 SHA-256 | SIL Open Font License 1.1 | English 与简体中文文字 |
 | [Noto Sans CJK TC](https://github.com/notofonts/noto-cjk) Regular 与 Medium OTF | 同一提交 | SIL Open Font License 1.1 | 繁體中文文字 |
 | [Lucide](https://lucide.dev) 图标字体（`lucide-static`） | 1.96.0 | ISC | 底栏、菜单、设置与电量图标 |
+| `main/lc_fortune_*.c` 中的签文 | 本仓库 | 与仓库相同 | 只加入中文签诗（M17）与解签（R15）两种字号 |
 
 - 文件名为 `lc_font_<lang>_<字重><字号>`：`lang` 为 `en`、`hans` 或 `hant`，`r`/`m` 表示 Regular/Medium；图标字体为 `lc_icons_<字号>`。全部为 4 bpp、不压缩。
 - 每种语言的字符集为其 `main/lc_text_<lang>.c` 中的全部字符，加上 ASCII 与 `· … % : - /`；日期大数字、农历行和宜/忌印章只含所需字符。
@@ -46,6 +47,20 @@
 - 优先采用适合 240 × 320 RGB565 显示的格式，并纳入 Flash 与内部 RAM 考量。
 - 许可允许时保留可编辑源文件，并记录来源与许可。
 - 图片中不得包含设备二维码秘密、凭证或个人数据。
+
+### 黄历抽签图片
+
+`images/lucky-calendar/*.c` 是由 [`tools/gen_fortune_art.py`](../tools/gen_fortune_art.py) 生成的 LVGL 图片：用 Pillow 以 4 倍尺寸绘制简单矢量图形后缩小。图片为本仓库原创，请勿手动修改 C 文件。
+
+| 文件 | 尺寸与格式 | 用途 |
+| --- | --- | --- |
+| `lc_img_cookie.c` | 124 × 92，ARGB8888 | 英文抽签页：盘中未掰开的幸运饼干 |
+| `lc_img_cookie_open.c` | 140 × 60，ARGB8888 | 英文抽签页：纸条上方掰开的饼干 |
+| `lc_img_qiantong.c` | 112 × 128，ARGB8888 | 中文抽签页：插着竹签的签筒 |
+
+三张图共占约 135 KB Flash，不额外占用 RAM：LVGL 直接从 Flash 绘制。摇签动画采用左右平移而非旋转，因为旋转需要在内部 RAM 中分配整图大小的图层缓冲。
+
+应用音效由 `main/lc_sfx.c` 实时合成，不存储音频文件。
 
 ## 音乐与音效（music）
 

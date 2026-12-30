@@ -1,10 +1,15 @@
 // main/lc_ui.c — Lucky Calendar screens: paper background, ink text and a
 // vermilion accent, laid out on a 24 px margin grid for the 240 x 320 panel.
-//   status bar y 12-32 | header y 44-88 | content y 100-268 | footer y 272-304
+// Every page uses the same zones: the status bar (page name left, battery right),
+// then the date or month being viewed, then content. The clock, when shown,
+// always sits in the lower band of the day page; Today is always solid vermilion.
+//   status bar y 12-32 | context y 40-100 | content y 100-304; list pages end in a footer y 280-314
 #include "lc_ui.h"
 
 #include "lc_fonts.h"
 #include "lc_format.h"
+#include "lc_fortune.h"
+#include "lc_images.h"
 #include "lc_options.h"
 
 #include <stdio.h>
@@ -20,6 +25,10 @@
 #define C_TERT      0x8C837A
 #define C_LINE      0xE0D6C7
 #define C_VERMILION 0xB23A2E
+#define C_VERMILION_SHADE 0xA03126
+#define C_VERMILION_TINT  0xEFD0C5
+#define C_JADE      0x365C4E
+#define C_JADE_TINT 0xE0E9DF
 #define C_SEAL_INK  0x2B2724
 #define C_FEST_BG   0xF1E2DA
 #define C_KEY       0xA89C8E
@@ -27,12 +36,13 @@
 #define C_WHITE     0xFFFFFF
 #define C_NONE      0xFFFFFFFFu
 
-#define DETAIL_TOP 100
-#define DETAIL_H 168
+#define DETAIL_TOP 106
+#define DETAIL_H 198
 #define CJK_ROW_H 24
 #define CJK_COL_GAP 12
 #define EN_ROW_H 28
 #define LIST_ROW_H 32
+#define SETTINGS_ROW_H 23
 
 static lv_obj_t *s_scr;
 static const lc_fonts_t *F;
@@ -117,115 +127,162 @@ static void status_title(const char *title)
     text(s_scr, F->title, C_SECOND, title, MARGIN, 140, 12, 20, LV_TEXT_ALIGN_LEFT);
 }
 
-static void status_chip(const char *s, bool filled)
-{
-    lv_obj_t *chip = box(s_scr, MARGIN, 13, LV_SIZE_CONTENT, 18, filled ? C_VERMILION : C_NONE, 9);
-    lv_obj_set_style_pad_hor(chip, 8, 0);
-    if (!filled) {
-        lv_obj_set_style_border_width(chip, 1, 0);
-        lv_obj_set_style_border_color(chip, lv_color_hex(0xCFC4B4), 0);
-    }
-    lv_obj_t *l = label(chip, F->chip, filled ? C_WHITE : C_SECOND, s);
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-}
-
+// Hints share one visual language: a physical key is an outlined keycap, and a
+// gesture is a vermilion mark after it (two dots = double click, bar = hold).
 typedef enum {
-    KEY_NONE = 0,
-    KEY_UPDOWN,
+    KEY_UPDOWN = 0,
     KEY_UP,
     KEY_DOWN,
     KEY_OK,
-    KEY_HOLD,
 } key_hint_t;
+
+typedef enum {
+    GESTURE_PRESS = 0,
+    GESTURE_DOUBLE,
+    GESTURE_HOLD,
+} gesture_t;
 
 typedef struct {
     key_hint_t key;
-    lc_str_t text;      // LC_STR_COUNT = no text
-    const char *glyph;  // icon shown instead of text (lc_icons_12)
+    gesture_t gesture;
+    lc_str_t text;
 } hint_t;
 
-static void footer(const hint_t *hints, int count)
+static void gesture_mark(lv_obj_t *parent, gesture_t gesture)
 {
-    box(s_scr, MARGIN, 272, CONTENT_W, 1, C_LINE, 0);
-    lv_obj_t *bar = flex_row(s_scr, 10);
-    lv_obj_set_size(bar, CONTENT_W, 31);
-    lv_obj_set_pos(bar, MARGIN, 273);
-    for (int i = 0; i < count; i++) {
-        lv_obj_t *seg = flex_row(bar, 3);
-        switch (hints[i].key) {
-        case KEY_UPDOWN:
-            icon(seg, &lc_icons_12, C_SECOND, LC_ICON_CHEVRONS_UP_DOWN);
-            break;
-        case KEY_UP:
-            icon(seg, &lc_icons_12, C_SECOND, LC_ICON_CHEVRON_UP);
-            break;
-        case KEY_DOWN:
-            icon(seg, &lc_icons_12, C_SECOND, LC_ICON_CHEVRON_DOWN);
-            break;
-        case KEY_OK:
-        case KEY_HOLD: {
-            lv_obj_t *cap = box(seg, 0, 0, LV_SIZE_CONTENT, 15, C_NONE, 4);
-            lv_obj_set_style_border_width(cap, 1, 0);
-            lv_obj_set_style_border_color(cap, lv_color_hex(C_KEY), 0);
-            lv_obj_set_style_pad_hor(cap, 3, 0);
-            lv_obj_t *k = label(cap, F->key, C_SECOND, hints[i].key == KEY_OK ? "OK" : "HOLD");
-            lv_obj_align(k, LV_ALIGN_LEFT_MID, 0, 0);
-            break;
-        }
-        default:
-            break;
-        }
-        if (hints[i].glyph) icon(seg, &lc_icons_12, C_TERT, hints[i].glyph);
-        else if (hints[i].text != LC_STR_COUNT) label(seg, F->caption, C_TERT, T->str[hints[i].text]);
+    if (gesture == GESTURE_DOUBLE) {
+        lv_obj_t *dots = flex_row(parent, 2);
+        box(dots, 0, 0, 4, 4, C_VERMILION, 2);
+        box(dots, 0, 0, 4, 4, C_VERMILION, 2);
+    } else if (gesture == GESTURE_HOLD) {
+        box(parent, 0, 0, 11, 3, C_VERMILION, 2);
     }
 }
 
-// ---------------------------------------------------------------- home
-
-static void render_home(const lc_view_t *v)
+static lv_obj_t *key_combo(lv_obj_t *parent, key_hint_t key, gesture_t gesture)
 {
-    const lc_nav_t *nav = v->nav;
-    lc_date_t date = lc_date_add(v->today, nav->day_offset);
-    char buf[64];
+    lv_obj_t *combo = flex_row(parent, 3);
+    lv_obj_t *cap = box(combo, 0, 0, LV_SIZE_CONTENT, 16, C_NONE, 4);
+    lv_obj_set_style_border_width(cap, 1, 0);
+    lv_obj_set_style_border_color(cap, lv_color_hex(C_KEY), 0);
+    lv_obj_set_style_pad_hor(cap, 3, 0);
+    lv_obj_set_style_min_width(cap, 18, 0);
+    static const char *const GLYPHS[] = { LC_ICON_CHEVRONS_UP_DOWN, LC_ICON_CHEVRON_UP,
+                                          LC_ICON_CHEVRON_DOWN };
+    lv_obj_t *k = key == KEY_OK ? label(cap, F->key, C_SECOND, "OK")
+                                : label(cap, &lc_icons_12, C_SECOND, GLYPHS[key]);
+    lv_obj_center(k);
+    gesture_mark(combo, gesture);
+    return combo;
+}
 
-    if (!v->time_valid) {
-        status_chip(T->str[LC_STR_DATE_NOT_SET], false);
-    } else {
-        lc_fmt_relative(L, nav->day_offset, buf, sizeof(buf));
-        status_chip(buf, nav->day_offset == 0);
+static void footer(const hint_t *hints, int count)
+{
+    box(s_scr, MARGIN, 280, CONTENT_W, 1, C_LINE, 0);
+    lv_obj_t *bar = flex_row(s_scr, 12);
+    lv_obj_set_size(bar, CONTENT_W + 8, 30);
+    lv_obj_set_pos(bar, MARGIN - 4, 284);
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *seg = flex_row(bar, 4);
+        key_combo(seg, hints[i].key, hints[i].gesture);
+        if (hints[i].text != LC_STR_COUNT) label(seg, F->caption, C_TERT, T->str[hints[i].text]);
     }
-    status_battery(v->battery);
+}
 
-    snprintf(buf, sizeof(buf), "%d", date.day);
-    text(s_scr, F->numeral, C_INK, buf, 0, SCREEN_W, 44, 84, LV_TEXT_ALIGN_CENTER);
-    lc_fmt_greg_line(L, date, buf, sizeof(buf));
-    text(s_scr, F->body, C_SECOND, buf, MARGIN, CONTENT_W, 132, 20, LV_TEXT_ALIGN_CENTER);
-    box(s_scr, 72, 166, 96, 1, C_LINE, 0);
+// ---------------------------------------------------------------- day
 
+static void fmt_time(const lc_view_t *v, char *buf, size_t size)
+{
+    if (v->time_valid) {
+        snprintf(buf, size, "%02d:%02d", v->hour, v->minute);
+    } else {
+        snprintf(buf, size, "--:--");
+    }
+}
+
+static void chip(lv_obj_t *parent, const char *glyph, const char *s, uint32_t ink, uint32_t bg)
+{
+    lv_obj_t *c = box(parent, 0, 0, LV_SIZE_CONTENT, 24, bg, 12);
+    lv_obj_set_style_pad_hor(c, 10, 0);
+    if (bg == C_NONE) {
+        lv_obj_set_style_border_width(c, 1, 0);
+        lv_obj_set_style_border_color(c, lv_color_hex(C_KEY), 0);
+    }
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(c, 4, 0);
+    if (glyph) icon(c, &lc_icons_12, ink, glyph);
+    label(c, F->title, ink, s);
+}
+
+// Lunar date, then the day's tags (Today, festival, haircut), shared by both day
+// designs so the same facts always appear in the same order.
+static void day_almanac(const lc_view_t *v, lc_date_t date, int top, int lunar_h)
+{
+    char buf[64];
     lc_day_t day;
-    bool has_data = lc_almanac_lookup(v->almanac, date, &day);
-    if (has_data) {
+    bool data = lc_almanac_lookup(v->almanac, date, &day);
+    int tags_top = top + lunar_h + 8;
+    if (data) {
         lc_fmt_lunar(L, &day, buf, sizeof(buf));
-        text(s_scr, F->lunar, C_VERMILION, buf, MARGIN, CONTENT_W, 180, 34, LV_TEXT_ALIGN_CENTER);
-        if (day.festival != LC_FEST_NONE) {
-            lv_obj_t *chip = box(s_scr, 0, 226, LV_SIZE_CONTENT, 24, C_FEST_BG, 12);
-            lv_obj_set_style_pad_hor(chip, 12, 0);
-            lv_obj_t *l = label(chip, F->title, C_VERMILION, T->festival[day.festival]);
-            lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-            lv_obj_align(chip, LV_ALIGN_TOP_MID, 0, 226);
-        }
+        text(s_scr, F->lunar, C_VERMILION, buf, MARGIN, CONTENT_W, top, lunar_h,
+             LV_TEXT_ALIGN_CENTER);
     } else {
         lc_fmt_no_data(L, date.year, buf, sizeof(buf));
-        text(s_scr, F->head, C_SECOND, buf, MARGIN, CONTENT_W, 180, 24, LV_TEXT_ALIGN_CENTER);
-        text(s_scr, F->caption, C_TERT, T->str[LC_STR_NO_DATA_HINT], MARGIN, CONTENT_W, 206, 16,
-             LV_TEXT_ALIGN_CENTER);
+        text(s_scr, F->head, C_SECOND, buf, MARGIN, CONTENT_W, top, 24, LV_TEXT_ALIGN_CENTER);
+        text(s_scr, F->caption, C_TERT, T->str[LC_STR_NO_DATA_HINT], MARGIN, CONTENT_W, top + 26,
+             16, LV_TEXT_ALIGN_CENTER);
+        tags_top = top + 50;
     }
 
-    hint_t hints[3] = { { KEY_UPDOWN, LC_STR_HINT_DAY, NULL } };
-    int n = 1;
-    if (has_data) hints[n++] = (hint_t){ KEY_OK, LC_STR_HINT_DETAILS, NULL };
-    hints[n++] = (hint_t){ KEY_HOLD, LC_STR_HINT_MENU, NULL };
-    footer(hints, n);
+    lv_obj_t *row = box(s_scr, MARGIN, tags_top, CONTENT_W, LV_SIZE_CONTENT, C_NONE, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 6, 0);
+    lv_obj_set_style_pad_row(row, 6, 0);
+    if (!v->time_valid) {
+        chip(row, NULL, T->str[LC_STR_DATE_NOT_SET], C_SECOND, C_NONE);
+    } else if (lc_date_equal(date, v->today)) {
+        chip(row, NULL, T->str[LC_STR_TODAY], C_WHITE, C_VERMILION);
+    }
+    if (data && day.festival != LC_FEST_NONE) {
+        chip(row, NULL, T->festival[day.festival], C_VERMILION_SHADE, C_FEST_BG);
+    }
+    if (data && (day.yi & (1u << LC_CAT_HAIRCUT))) {
+        chip(row, LC_ICON_SCISSORS, T->str[LC_STR_HAIRCUT_DAY], C_JADE, C_JADE_TINT);
+    }
+}
+
+static void render_day(const lc_view_t *v)
+{
+    lc_date_t date = lc_date_add(v->today, v->nav->day_offset);
+    bool holiday = lc_is_us_federal_holiday(date);
+    uint32_t date_color = holiday ? C_VERMILION_SHADE : C_SECOND;
+    char buf[64];
+
+    status_title(T->str[LC_STR_PAGE_DAY]);
+    status_battery(v->battery);
+
+    // Both designs keep the date group on top and the clock in the lower band;
+    // only the emphasis changes.
+    if (v->layout == LC_LAYOUT_CLOCK) {
+        lc_fmt_full_date(L, date, buf, sizeof(buf));
+        text(s_scr, F->body, date_color, buf, MARGIN, CONTENT_W, 42, 20, LV_TEXT_ALIGN_CENTER);
+        day_almanac(v, date, 64, 34);
+        box(s_scr, 72, 178, 96, 1, C_LINE, 0);
+        fmt_time(v, buf, sizeof(buf));
+        text(s_scr, F->numeral, C_INK, buf, 0, SCREEN_W, 190, 96, LV_TEXT_ALIGN_CENTER);
+    } else {
+        snprintf(buf, sizeof(buf), "%d", date.day);
+        text(s_scr, F->numeral, holiday ? date_color : C_INK, buf, 0, SCREEN_W, 40, 80,
+             LV_TEXT_ALIGN_CENTER);
+        lc_fmt_greg_line(L, date, buf, sizeof(buf));
+        text(s_scr, F->body, date_color, buf, MARGIN, CONTENT_W, 122, 20, LV_TEXT_ALIGN_CENTER);
+        day_almanac(v, date, 146, 32);
+        box(s_scr, 72, 246, 96, 1, C_LINE, 0);
+        fmt_time(v, buf, sizeof(buf));
+        text(s_scr, F->digits, C_SECOND, buf, MARGIN, CONTENT_W, 258, 34, LV_TEXT_ALIGN_CENTER);
+    }
 }
 
 // ---------------------------------------------------------------- 宜 / 忌
@@ -256,8 +313,10 @@ static item_t detail_item(const lc_detail_t *d, int index, bool ji)
         index--;
     }
     item.name = T->category[d->cats[index]];
+    // Haircut always reads in the same jade as the haircut calendar.
     if (!ji && d->cats[index] == LC_CAT_HAIRCUT) {
-        item.color = C_VERMILION;
+        item.color = C_JADE;
+        item.dot = C_JADE;
         item.strong = true;
     }
     return item;
@@ -274,22 +333,16 @@ static void render_detail(const lc_view_t *v)
     lc_detail_build(L, &day, ji, &d);
     char buf[64];
 
-    lc_fmt_detail_status(L, date, &day, buf, sizeof(buf));
-    status_title(buf);
+    status_title(T->str[LC_STR_PAGE_ALMANAC]);
     status_battery(v->battery);
 
-    lv_obj_t *seal = box(s_scr, MARGIN, 46, 40, 40, ji ? C_SEAL_INK : C_VERMILION, 8);
-    lv_obj_t *mark = F->seal ? label(seal, F->seal, C_WHITE, T->str[ji ? LC_STR_JI_SEAL : LC_STR_YI_SEAL])
-                             : label(seal, &lc_icons_24, C_WHITE, ji ? LC_ICON_X : LC_ICON_CHECK);
-    lv_obj_center(mark);
-    text(s_scr, F->head, C_INK, T->str[ji ? LC_STR_JI_TITLE : LC_STR_YI_TITLE], 74, 100, 47, 22,
-         LV_TEXT_ALIGN_LEFT);
-    if (!d.empty) {
-        lc_fmt_count(L, d.items, buf, sizeof(buf));
-        text(s_scr, F->caption, C_TERT, buf, 74, 100, 69, 16, LV_TEXT_ALIGN_LEFT);
-    }
-    text(s_scr, F->caption, C_TERT, ji ? "2 / 2" : "1 / 2", MARGIN + 120, CONTENT_W - 120, 48,
-         16, LV_TEXT_ALIGN_RIGHT);
+    lc_fmt_detail_status(L, date, &day, buf, sizeof(buf));
+    text(s_scr, F->body, C_SECOND, buf, MARGIN, CONTENT_W, 42, 20, LV_TEXT_ALIGN_LEFT);
+    text(s_scr, F->head, ji ? C_INK : C_VERMILION, T->str[ji ? LC_STR_JI_TITLE : LC_STR_YI_TITLE],
+         MARGIN, 120, 68, 24, LV_TEXT_ALIGN_LEFT);
+    text(s_scr, F->caption, C_TERT, ji ? "2 / 2" : "1 / 2", MARGIN + 120, CONTENT_W - 120, 68,
+         24, LV_TEXT_ALIGN_RIGHT);
+    box(s_scr, MARGIN, 96, CONTENT_W, 1, C_LINE, 0);
 
     if (lc_lang_is_cjk(L)) {
         int col_w = (CONTENT_W - CJK_COL_GAP) / 2;
@@ -334,104 +387,129 @@ static void render_detail(const lc_view_t *v)
             }
         }
     }
-
-    lc_detail_keys_t keys = lc_nav_detail_keys(nav);
-    hint_t hints[3];
-    if (ji) {
-        hints[0] = keys.up_to_yi ? (hint_t){ KEY_UP, LC_STR_HINT_TO_YI, NULL }
-                                 : (hint_t){ KEY_UPDOWN, LC_STR_COUNT, NULL };
-    } else {
-        hints[0] = keys.down_to_ji ? (hint_t){ KEY_DOWN, LC_STR_HINT_TO_JI, NULL }
-                                   : (hint_t){ KEY_UPDOWN, LC_STR_COUNT, NULL };
-    }
-    // The scissors match the Haircut days menu entry and keep the English footer in one line.
-    hints[1] = (hint_t){ KEY_OK, LC_STR_COUNT, LC_ICON_SCISSORS };
-    hints[2] = (hint_t){ KEY_HOLD, LC_STR_HINT_BACK, NULL };
-    footer(hints, 3);
 }
 
-// ---------------------------------------------------------------- haircut days
+// ---------------------------------------------------------------- month
 
-static void render_haircut(const lc_view_t *v)
+#define GRID_TOP 88
+#define MONTH_FOOT 252
+
+static void render_month(const lc_view_t *v)
 {
     const lc_nav_t *nav = v->nav;
-    int year = nav->haircut_year, month = nav->haircut_month;
+    lc_date_t sel = lc_date_add(v->today, nav->day_offset);
+    int year = sel.year, month = sel.month;
     char buf[64];
-    status_title(T->str[LC_STR_HAIRCUT_TITLE]);
+
+    status_title(T->str[LC_STR_PAGE_MONTH]);
     status_battery(v->battery);
 
     lc_fmt_month_title(L, year, month, buf, sizeof(buf));
-    text(s_scr, F->head, C_INK, buf, MARGIN, CONTENT_W, 44, 28, LV_TEXT_ALIGN_CENTER);
+    text(s_scr, F->head, C_INK, buf, MARGIN, CONTENT_W, 40, 24, LV_TEXT_ALIGN_CENTER);
 
     for (int c = 0; c < 7; c++) {
         int x = MARGIN + c * CONTENT_W / 7;
         int w = MARGIN + (c + 1) * CONTENT_W / 7 - x;
-        text(s_scr, F->caption, C_TERT, T->weekday_initial[c], x, w, 76, 16, LV_TEXT_ALIGN_CENTER);
+        bool weekend = c == 0 || c == 6;
+        text(s_scr, F->caption, weekend ? C_VERMILION_SHADE : C_TERT, T->weekday_initial[c], x, w, 68,
+             16, LV_TEXT_ALIGN_CENTER);
     }
 
     uint32_t good = 0;
-    bool has_data = lc_almanac_haircut_month(v->almanac, year, month, &good);
+    bool month_data = lc_almanac_haircut_month(v->almanac, year, month, &good);
+    uint32_t marked = nav->haircut ? good : 0;
     int first = lc_month_first_column(year, month);
     int days = lc_days_in_month(year, month);
-    // Six-week months tighten the rows so the grid stays clear of the summary line.
-    int row_h = (first + days + 6) / 7 > 5 ? 24 : 26;
+    int weeks = (first + days + 6) / 7;
+    int row_h = weeks > 5 ? 26 : 28;
+    // Conventional markers: Today is a solid vermilion disc, the selected day an
+    // ink ring. Haircut days get a distinct jade scissors mark instead of a shape.
     for (int d = 1; d <= days; d++) {
         int cell = first + d - 1;
         int col = cell % 7, row = cell / 7;
         int cx = MARGIN + col * CONTENT_W / 7 + CONTENT_W / 14;
-        int cy = 96 + row * row_h + row_h / 2;
-        bool is_good = (good >> (d - 1)) & 1u;
+        int cy = GRID_TOP + row * row_h + row_h / 2;
         lc_date_t date = { (int16_t)year, (int8_t)month, (int8_t)d };
         bool is_today = v->time_valid && lc_date_equal(date, v->today);
-        if (is_good || is_today) {
-            lv_obj_t *dot = box(s_scr, cx - 11, cy - 11, 22, 22, is_good ? C_VERMILION : C_NONE, 11);
-            if (is_today) {
-                lv_obj_set_style_border_width(dot, 2, 0);
-                lv_obj_set_style_border_color(dot, lv_color_hex(C_INK), 0);
-            }
+        bool haircut = (marked >> (d - 1)) & 1u;
+        if (d == sel.day) {
+            int r = is_today ? 14 : 13;
+            lv_obj_t *ring = box(s_scr, cx - r, cy - r, 2 * r, 2 * r, C_NONE, LV_RADIUS_CIRCLE);
+            lv_obj_set_style_border_width(ring, 2, 0);
+            lv_obj_set_style_border_color(ring, lv_color_hex(C_INK), 0);
         }
+        if (is_today) box(s_scr, cx - 11, cy - 11, 22, 22, C_VERMILION, LV_RADIUS_CIRCLE);
+        uint32_t color = is_today ? C_WHITE
+                       : haircut  ? C_JADE
+                       : col == 0 || col == 6 ? C_VERMILION_SHADE
+                                              : C_INK;
         snprintf(buf, sizeof(buf), "%d", d);
-        text(s_scr, F->title, is_good ? C_WHITE : C_INK, buf, cx - 13, 26, cy - 13, 26,
-             LV_TEXT_ALIGN_CENTER);
+        text(s_scr, F->title, color, buf, cx - 13, 26, cy - 9, 18, LV_TEXT_ALIGN_CENTER);
+        if (haircut) {
+            lv_obj_t *mark = label(s_scr, &lc_icons_12, C_JADE, LC_ICON_SCISSORS);
+            lv_obj_set_pos(mark, cx + 6, cy - 16);
+        }
     }
 
-    if (!has_data) {
-        snprintf(buf, sizeof(buf), "%s", T->str[LC_STR_MONTH_NO_DATA]);
-    } else {
-        lc_date_t from = { (int16_t)year, (int8_t)month, 1 };
-        if (v->time_valid && v->today.year == year && v->today.month == month) from = v->today;
+    // Below the grid: what the markers mean for the current mode.
+    lc_day_t day;
+    if (nav->haircut) {
+        lv_obj_t *card = box(s_scr, MARGIN, MONTH_FOOT, CONTENT_W, 52, C_NONE, 10);
+        lv_obj_set_style_border_width(card, 1, 0);
+        lv_obj_set_style_border_color(card, lv_color_hex(C_LINE), 0);
+        lv_obj_t *mark = label(card, &lc_icons_12, C_JADE, LC_ICON_SCISSORS);
+        lv_obj_set_pos(mark, 10, 9);
+        text(card, F->title, C_JADE, T->str[LC_STR_HAIRCUT_TITLE], 28, 100, 6, 20, LV_TEXT_ALIGN_LEFT);
+        if (month_data) {
+            int count = 0;
+            for (uint32_t m = good; m; m &= m - 1) count++;
+            lc_fmt_month_count(L, count, buf, sizeof(buf));
+            text(card, F->caption, C_TERT, buf, 100, CONTENT_W - 110, 6, 20, LV_TEXT_ALIGN_RIGHT);
+        }
         lc_date_t next;
-        if (lc_almanac_next_haircut(v->almanac, from, 400, &next)) {
+        if (lc_almanac_next_haircut(v->almanac, sel, 400, &next)) {
             lc_fmt_next_good(L, next, buf, sizeof(buf));
         } else {
             snprintf(buf, sizeof(buf), "%s", T->str[LC_STR_NEXT_NONE]);
         }
+        text(card, F->value, C_SECOND, buf, 10, CONTENT_W - 20, 27, 18, LV_TEXT_ALIGN_LEFT);
+        return;
     }
-    text(s_scr, F->value, C_SECOND, buf, MARGIN, CONTENT_W, 250, 18, LV_TEXT_ALIGN_CENTER);
-
-    hint_t hints[] = { { KEY_UPDOWN, LC_STR_HINT_MONTH, NULL },
-                       { KEY_HOLD, LC_STR_HINT_BACK, NULL } };
-    footer(hints, 2);
+    // Normal mode: the selected day's date and lunar date, plus its festival.
+    if (lc_almanac_lookup(v->almanac, sel, &day)) {
+        lc_fmt_detail_status(L, sel, &day, buf, sizeof(buf));
+        text(s_scr, F->value, C_SECOND, buf, MARGIN, CONTENT_W, MONTH_FOOT + 4, 18,
+             LV_TEXT_ALIGN_CENTER);
+        if (day.festival != LC_FEST_NONE) {
+            text(s_scr, F->title, C_VERMILION_SHADE, T->festival[day.festival], MARGIN, CONTENT_W,
+                 MONTH_FOOT + 26, 18, LV_TEXT_ALIGN_CENTER);
+        }
+    } else {
+        text(s_scr, F->value, C_SECOND, T->str[LC_STR_MONTH_NO_DATA], MARGIN, CONTENT_W, MONTH_FOOT + 4, 18,
+             LV_TEXT_ALIGN_CENTER);
+    }
 }
 
 // ---------------------------------------------------------------- lists
 
-static void list_row(int y, const char *glyph, const char *name, const char *value, bool selected)
+static void list_row(int y, int h, const char *glyph, const char *name, const char *value,
+                     bool selected)
 {
-    lv_obj_t *row = box(s_scr, 16, y, 208, LIST_ROW_H, selected ? C_VERMILION : C_NONE, 8);
+    lv_obj_t *row = box(s_scr, 16, y, 208, h, selected ? C_VERMILION : C_NONE, 8);
     lv_obj_t *ic = label(row, &lc_icons_16, selected ? C_WHITE : C_SECOND, glyph);
     lv_obj_align(ic, LV_ALIGN_LEFT_MID, 10, 0);
-    text(row, F->body, selected ? C_WHITE : C_INK, name, 36, 0, 0, LIST_ROW_H, LV_TEXT_ALIGN_LEFT);
+    text(row, F->body, selected ? C_WHITE : C_INK, name, 36, 0, 0, h, LV_TEXT_ALIGN_LEFT);
     if (value && value[0]) {
-        text(row, F->value, selected ? C_WHITE : C_TERT, value, 110, 88, 0, LIST_ROW_H,
+        text(row, F->value, selected ? C_WHITE : C_TERT, value, 110, 88, 0, h,
              LV_TEXT_ALIGN_RIGHT);
     }
 }
 
 static void list_footer(void)
 {
-    hint_t hints[] = { { KEY_UPDOWN, LC_STR_COUNT, NULL }, { KEY_OK, LC_STR_HINT_SELECT, NULL },
-                       { KEY_HOLD, LC_STR_HINT_BACK, NULL } };
+    hint_t hints[] = { { KEY_UPDOWN, GESTURE_PRESS, LC_STR_COUNT },
+                       { KEY_OK, GESTURE_PRESS, LC_STR_HINT_SELECT },
+                       { KEY_OK, GESTURE_HOLD, LC_STR_HINT_BACK } };
     footer(hints, 3);
 }
 
@@ -439,12 +517,15 @@ static void render_menu(const lc_view_t *v)
 {
     status_title(T->str[LC_STR_MENU_TITLE]);
     status_battery(v->battery);
-    static const char *const ICONS[LC_MENU_COUNT] = { LC_ICON_CALENDAR_CHECK, LC_ICON_SCISSORS,
-                                                      LC_ICON_SETTINGS };
-    const lc_str_t names[LC_MENU_COUNT] = { LC_STR_MENU_TODAY, LC_STR_HAIRCUT_TITLE,
-                                            LC_STR_MENU_SETTINGS };
+    const char *const icons[LC_MENU_COUNT] = {
+        LC_ICON_CALENDAR_CHECK, LC_ICON_SCISSORS,
+        lc_lang_is_cjk(L) ? LC_ICON_SCROLL_TEXT : LC_ICON_COOKIE, LC_ICON_SETTINGS,
+    };
+    const lc_str_t names[LC_MENU_COUNT] = { LC_STR_MENU_TODAY, LC_STR_MENU_HAIRCUT,
+                                            LC_STR_FORTUNE_TITLE, LC_STR_MENU_SETTINGS };
     for (int i = 0; i < LC_MENU_COUNT; i++) {
-        list_row(44 + i * LIST_ROW_H, ICONS[i], T->str[names[i]], NULL, v->nav->menu_sel == i);
+        list_row(44 + i * LIST_ROW_H, LIST_ROW_H, icons[i], T->str[names[i]], NULL,
+                 v->nav->menu_sel == i);
     }
     list_footer();
 }
@@ -492,6 +573,8 @@ static void render_settings(const lc_view_t *v)
     status_battery(v->battery);
     char values[LC_SET_COUNT][32];
     snprintf(values[LC_SET_LANGUAGE], 32, "%s", T->language[L]);
+    snprintf(values[LC_SET_LAYOUT], 32, "%s",
+             T->str[v->layout == LC_LAYOUT_CLOCK ? LC_STR_LAYOUT_CLOCK : LC_STR_LAYOUT_DATE]);
     if (v->time_valid) {
         lc_fmt_date_iso(v->today, values[LC_SET_DATE], 32);
     } else {
@@ -502,17 +585,21 @@ static void render_settings(const lc_view_t *v)
     update_value(v, values[LC_SET_UPDATE], 32);
     snprintf(values[LC_SET_BRIGHTNESS], 32, "%d%%", LC_BRIGHTNESS_LEVELS[v->brightness]);
     lc_fmt_sleep(L, v->sleep, values[LC_SET_SLEEP], 32);
+    snprintf(values[LC_SET_SOUND], 32, "%s", T->str[LC_STR_SOUND_OFF + v->sound]);
+    values[LC_SET_HELP][0] = '\0';
 
     static const char *const ICONS[LC_SET_COUNT] = {
-        LC_ICON_LANGUAGES, LC_ICON_CALENDAR_DAYS, LC_ICON_GLOBE, LC_ICON_WIFI,
-        LC_ICON_REFRESH, LC_ICON_SUN, LC_ICON_TIMER,
+        LC_ICON_LANGUAGES, LC_ICON_CLOCK, LC_ICON_CALENDAR_DAYS, LC_ICON_GLOBE, LC_ICON_WIFI,
+        LC_ICON_REFRESH, LC_ICON_SUN, LC_ICON_TIMER, LC_ICON_VOLUME, LC_ICON_CIRCLE_HELP,
     };
     static const lc_str_t NAMES[LC_SET_COUNT] = {
-        LC_STR_SET_LANGUAGE, LC_STR_SET_DATE, LC_STR_SET_TZ, LC_STR_SET_WIFI,
-        LC_STR_SET_UPDATE, LC_STR_SET_BRIGHTNESS, LC_STR_SET_SLEEP,
+        LC_STR_SET_LANGUAGE, LC_STR_SET_LAYOUT, LC_STR_SET_DATE, LC_STR_SET_TZ, LC_STR_SET_WIFI,
+        LC_STR_SET_UPDATE, LC_STR_SET_BRIGHTNESS, LC_STR_SET_SLEEP, LC_STR_SET_SOUND,
+        LC_STR_SET_HELP,
     };
+    // Ten rows fit above the footer at 23 px each.
     for (int i = 0; i < LC_SET_COUNT; i++) {
-        list_row(44 + i * LIST_ROW_H, ICONS[i], T->str[NAMES[i]], values[i],
+        list_row(44 + i * SETTINGS_ROW_H, SETTINGS_ROW_H, ICONS[i], T->str[NAMES[i]], values[i],
                  v->nav->settings_sel == i);
     }
     list_footer();
@@ -544,7 +631,8 @@ static void render_wifi(const lc_view_t *v)
     static const lc_str_t NAMES[LC_WIFI_COUNT] = { LC_STR_WIFI_SYNC, LC_STR_WIFI_SETUP,
                                                    LC_STR_WIFI_FORGET };
     for (int i = 0; i < LC_WIFI_COUNT; i++) {
-        list_row(118 + i * LIST_ROW_H, ICONS[i], T->str[NAMES[i]], NULL, v->nav->wifi_sel == i);
+        list_row(118 + i * LIST_ROW_H, LIST_ROW_H, ICONS[i], T->str[NAMES[i]], NULL,
+                 v->nav->wifi_sel == i);
     }
     list_footer();
 }
@@ -591,7 +679,7 @@ static void render_provision(const lc_view_t *v)
     lv_obj_set_height(status, 40);
     lv_obj_align(status, LV_ALIGN_TOP_MID, 0, 224);
 
-    hint_t hints[] = { { KEY_HOLD, LC_STR_HINT_STOP, NULL } };
+    hint_t hints[] = { { KEY_OK, GESTURE_HOLD, LC_STR_HINT_STOP } };
     footer(hints, 1);
 }
 
@@ -637,10 +725,304 @@ static void render_date(const lc_view_t *v)
     text(s_scr, F->value, C_TERT, weekday, MARGIN, CONTENT_W, 146, 18, LV_TEXT_ALIGN_CENTER);
 
     bool last = nav->date_field == LC_DATE_FIELD_COUNT - 1;
-    hint_t hints[] = { { KEY_UPDOWN, LC_STR_COUNT, NULL },
-                       { KEY_OK, last ? LC_STR_HINT_SAVE : LC_STR_HINT_NEXT, NULL },
-                       { KEY_HOLD, LC_STR_HINT_CANCEL, NULL } };
+    hint_t hints[] = { { KEY_UPDOWN, GESTURE_PRESS, LC_STR_COUNT },
+                       { KEY_OK, GESTURE_PRESS, last ? LC_STR_HINT_SAVE : LC_STR_HINT_NEXT },
+                       { KEY_OK, GESTURE_HOLD, LC_STR_HINT_CANCEL } };
     footer(hints, 3);
+}
+
+// ---------------------------------------------------------------- how to use
+
+#define HELP_KEYS_W 82
+#define HELP_ROW_H 20
+
+typedef struct {
+    key_hint_t keys[2];  // second key KEY_UPDOWN = none
+    gesture_t gesture;
+    lc_str_t text;
+} help_row_t;
+
+static int help_section(int y, lc_str_t title, const help_row_t *rows, int count)
+{
+    text(s_scr, F->caption, C_TERT, T->str[title], MARGIN, CONTENT_W, y, 16, LV_TEXT_ALIGN_LEFT);
+    y += 18;
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *keys = flex_row(s_scr, 6);
+        key_combo(keys, rows[i].keys[0], rows[i].gesture);
+        if (rows[i].keys[1] != KEY_UPDOWN) key_combo(keys, rows[i].keys[1], rows[i].gesture);
+        lv_obj_set_pos(keys, MARGIN, y + 1);
+        lv_obj_set_height(keys, 18);
+        text(s_scr, F->value, C_INK, T->str[rows[i].text], MARGIN + HELP_KEYS_W,
+             CONTENT_W - HELP_KEYS_W, y, HELP_ROW_H, LV_TEXT_ALIGN_LEFT);
+        y += HELP_ROW_H;
+    }
+    return y + 6;
+}
+
+static void render_help(const lc_view_t *v)
+{
+    status_title(T->str[LC_STR_SET_HELP]);
+    status_battery(v->battery);
+
+    static const help_row_t CALENDAR[] = {
+        { { KEY_UP, KEY_DOWN }, GESTURE_PRESS, LC_STR_HELP_DAY },
+        { { KEY_UP, KEY_DOWN }, GESTURE_HOLD, LC_STR_HELP_MONTH },
+        { { KEY_OK, KEY_UPDOWN }, GESTURE_PRESS, LC_STR_HELP_OPEN },
+        { { KEY_OK, KEY_UPDOWN }, GESTURE_HOLD, LC_STR_HELP_BACK },
+    };
+    static const help_row_t SHORTCUTS[] = {
+        { { KEY_UP, KEY_UPDOWN }, GESTURE_DOUBLE, LC_STR_HELP_TODAY },
+        { { KEY_DOWN, KEY_UPDOWN }, GESTURE_DOUBLE, LC_STR_HELP_HAIRCUT },
+        { { KEY_UP, KEY_UPDOWN }, GESTURE_HOLD, LC_STR_HELP_FORTUNE },
+    };
+    static const help_row_t DETAILS[] = {
+        { { KEY_UP, KEY_DOWN }, GESTURE_PRESS, LC_STR_HELP_PAGES },
+    };
+    int y = help_section(42, LC_STR_HELP_CALENDAR, CALENDAR, 4);
+    y = help_section(y, LC_STR_HELP_SHORTCUTS, SHORTCUTS, 3);
+    help_section(y, LC_STR_HELP_DETAILS, DETAILS, 1);
+
+    // Legend: what the gesture marks mean.
+    box(s_scr, MARGIN, 280, CONTENT_W, 1, C_LINE, 0);
+    lv_obj_t *legend = flex_row(s_scr, 12);
+    lv_obj_set_size(legend, CONTENT_W + 8, 30);
+    lv_obj_set_pos(legend, MARGIN - 4, 284);
+    static const gesture_t G[] = { GESTURE_DOUBLE, GESTURE_HOLD };
+    static const lc_str_t S[] = { LC_STR_HELP_DOUBLE, LC_STR_HELP_HOLD };
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *seg = flex_row(legend, 5);
+        gesture_mark(seg, G[i]);
+        label(seg, F->caption, C_SECOND, T->str[S[i]]);
+    }
+}
+
+// ---------------------------------------------------------------- fortune
+
+static void shake_x(void *obj, int32_t v)
+{
+    lv_obj_set_style_translate_x(obj, v, 0);
+}
+
+// The cookie / 签筒 waiting for OK, or shaking until main.c reveals the draw.
+static void fortune_vessel(bool cjk, bool drawing)
+{
+    lv_obj_t *img = lv_image_create(s_scr);
+    lv_image_set_src(img, cjk ? &lc_img_qiantong : &lc_img_cookie);
+    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, cjk ? 62 : 92);
+    if (drawing) {
+        // A sideways shake; image rotation would need a full-size layer in RAM.
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, img);
+        lv_anim_set_exec_cb(&a, shake_x);
+        lv_anim_set_values(&a, -6, 6);
+        lv_anim_set_duration(&a, 70);
+        lv_anim_set_reverse_duration(&a, 70);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&a);
+    }
+    text(s_scr, F->body, drawing ? C_VERMILION : C_SECOND,
+         T->str[drawing ? LC_STR_FORTUNE_DRAWING : LC_STR_FORTUNE_PROMPT], MARGIN, CONTENT_W,
+         222, 24, LV_TEXT_ALIGN_CENTER);
+}
+
+static lv_obj_t *wrapped(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *s,
+                         int w, int line_space)
+{
+    lv_obj_t *l = label(parent, font, color, s);
+    lv_obj_set_width(l, w);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_line_space(l, line_space, 0);
+    return l;
+}
+
+static lv_obj_t *column(lv_obj_t *parent, int y, int gap)
+{
+    lv_obj_t *c = box(parent, MARGIN, y, CONTENT_W, LV_SIZE_CONTENT, C_WHITE, 6);
+    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_ver(c, 12, 0);
+    lv_obj_set_style_pad_row(c, gap, 0);
+    lv_obj_set_style_border_width(c, 1, 0);
+    return c;
+}
+
+static void fortune_cookie_slip(const lc_nav_t *nav)
+{
+    lv_obj_t *img = lv_image_create(s_scr);
+    lv_image_set_src(img, &lc_img_cookie_open);
+    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 40);
+
+    // The paper slip: white with thin red rules, like the real thing.
+    lv_obj_t *slip = column(s_scr, 108, 0);
+    lv_obj_set_style_radius(slip, 2, 0);
+    lv_obj_set_style_border_color(slip, lv_color_hex(C_VERMILION_TINT), 0);
+    lv_obj_set_style_border_side(slip, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(slip, 2, 0);
+    lv_obj_set_style_pad_ver(slip, 14, 0);
+    wrapped(slip, F->item, C_INK, lc_fortune_get(L, nav->fortune)->verse, CONTENT_W - 24, 4);
+
+    uint8_t nums[LC_LUCKY_NUMBERS];
+    lc_fortune_lucky_numbers(nav->fortune_seed, nums);
+    char buf[32];
+    int n = 0;
+    for (int i = 0; i < LC_LUCKY_NUMBERS; i++) {
+        n += snprintf(buf + n, sizeof(buf) - n, i ? "  %d" : "%d", nums[i]);
+    }
+    text(s_scr, F->caption, C_TERT, T->str[LC_STR_FORTUNE_NOTE], MARGIN, CONTENT_W, 222, 16,
+         LV_TEXT_ALIGN_CENTER);
+    text(s_scr, F->head, C_VERMILION, buf, MARGIN, CONTENT_W, 240, 24, LV_TEXT_ALIGN_CENTER);
+}
+
+static void fortune_stick(const lc_nav_t *nav)
+{
+    char buf[32];
+    snprintf(buf, sizeof(buf), T->str[LC_STR_FORTUNE_NO_FMT], nav->fortune + 1);
+    text(s_scr, F->head, C_VERMILION, buf, MARGIN, 120, 42, 24, LV_TEXT_ALIGN_LEFT);
+    static const lc_str_t GRADES[] = { LC_STR_FORTUNE_TOP, LC_STR_FORTUNE_GOOD,
+                                       LC_STR_FORTUNE_FAIR };
+    lc_fortune_grade_t grade = lc_fortune_grade(nav->fortune);
+    lv_obj_t *row = flex_row(s_scr, 0);
+    if (grade == LC_FORTUNE_TOP) {
+        chip(row, NULL, T->str[GRADES[grade]], C_WHITE, C_VERMILION);
+    } else if (grade == LC_FORTUNE_GOOD) {
+        chip(row, NULL, T->str[GRADES[grade]], C_VERMILION_SHADE, C_VERMILION_TINT);
+    } else {
+        chip(row, NULL, T->str[GRADES[grade]], C_VERMILION_SHADE, C_NONE);
+    }
+    lv_obj_align(row, LV_ALIGN_TOP_RIGHT, -MARGIN, 42);
+
+    // The 签纸: verse on top, then the reading under a 解签 caption.
+    const lc_fortune_t *f = lc_fortune_get(L, nav->fortune);
+    lv_obj_t *card = column(s_scr, 76, 8);
+    lv_obj_set_style_border_color(card, lv_color_hex(C_VERMILION), 0);
+    wrapped(card, F->item_strong, C_INK, f->verse, CONTENT_W - 24, 6);
+    box(card, 0, 0, 120, 1, C_VERMILION_TINT, 0);
+    label(card, F->caption, C_TERT, T->str[LC_STR_FORTUNE_NOTE]);
+    // 11 full-width glyphs a line (165 px) plus room for a hanging mark (180 px):
+    // every note (<= 33 glyphs) takes 3 lines.
+    char note_buf[160];
+    lc_fmt_cjk_wrap(f->note, 11, note_buf, sizeof(note_buf));
+    lv_obj_t *note = wrapped(card, F->body, C_INK, note_buf, CONTENT_W - 12, 5);
+    lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_LEFT, 0);
+}
+
+static void rise_y(void *obj, int32_t v)
+{
+    lv_obj_set_style_translate_y(obj, v, 0);
+}
+
+static void lantern_motion(lv_obj_t *obj, lv_anim_exec_xcb_t move, int target)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, move);
+    lv_anim_set_values(&a, 0, target);
+    lv_anim_set_duration(&a, LC_LANTERN_ANIMATION_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
+static void lantern_art(int top, bool turning, bool animate, bool turned)
+{
+    const uint32_t honey = 0xF6D491, amber = 0xD59C4E, red = C_VERMILION_SHADE;
+    lv_obj_t *lantern = box(s_scr, 62, top, 116, 111, C_NONE, 0);
+    box(lantern, 57, 0, 2, 14, amber, 1);
+    box(lantern, 35, 11, 46, 10, red, 3);
+    box(lantern, 15, 18, 86, 64, red, 19);
+    lv_obj_t *paper = box(lantern, 23, 23, 70, 54, honey, 12);
+    if (turning) {
+        lv_obj_t *window = box(paper, 9, 8, 52, 38, C_NONE, 0);
+        lv_obj_t *strip = box(window, turned ? -52 : 0, 0, 104, 38, C_NONE, 0);
+        box(strip, 7, 9, 9, 9, amber, 5);
+        box(strip, 1, 24, 30, 14, C_JADE, 7);
+        box(strip, 22, 17, 29, 21, 0x72927B, 10);
+        box(strip, 63, 15, 28, 23, C_JADE, 11);
+        box(strip, 87, 25, 16, 13, 0x72927B, 6);
+        box(strip, 86, 5, 9, 9, amber, 5);
+        if (animate) lantern_motion(strip, shake_x, -52);
+    } else {
+        box(paper, 23, 10, 24, 34, 0xFFEBB7, 12);
+        box(paper, 13, 8, 2, 38, amber, 1);
+        box(paper, 55, 8, 2, 38, amber, 1);
+    }
+    box(lantern, 35, 79, 46, 9, red, 3);
+    box(lantern, 57, 87, 2, 12, amber, 1);
+    box(lantern, 54, 97, 8, 12, C_VERMILION, 3);
+    if (animate && !turning) {
+        box(lantern, 4, 43, 4, 4, amber, 2);
+        box(lantern, 105, 24, 5, 5, amber, 3);
+        box(lantern, 94, 91, 4, 4, amber, 2);
+        lantern_motion(lantern, rise_y, -49);
+    }
+}
+
+static void render_lantern(const lc_view_t *v)
+{
+    const lc_nav_t *nav = v->nav;
+    const char *advice = lc_fortune_step(L, nav->fortune);
+    bool step = advice && nav->fortune_stage == LC_FORTUNE_LANTERN_STEP;
+    bool animate = nav->fortune_stage == LC_FORTUNE_LANTERN_ANIMATING;
+    bool turning = advice != NULL;
+    status_title(T->str[LC_STR_LANTERN]);
+    status_battery(v->battery);
+    lantern_art(step ? 40 : 87, turning, animate, step);
+    if (step) {
+        text(s_scr, F->head, C_VERMILION, T->str[LC_STR_LANTERN_STEP], MARGIN, CONTENT_W,
+             161, 24, LV_TEXT_ALIGN_CENTER);
+        char buf[160];
+        lc_fmt_cjk_wrap(advice, 11, buf, sizeof(buf));
+        lv_obj_t *note = wrapped(s_scr, F->body, C_INK, buf, CONTENT_W - 12, 5);
+        lv_obj_align(note, LV_ALIGN_TOP_MID, 0, 194);
+        hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_BACK } };
+        footer(hints, 1);
+    } else {
+        text(s_scr, F->head, C_VERMILION, T->str[turning ? LC_STR_LANTERN_TURN : LC_STR_LANTERN_SEND],
+             MARGIN, CONTENT_W, 209, 22, LV_TEXT_ALIGN_CENTER);
+        if (animate) return;
+        text(s_scr, F->body, C_SECOND,
+             T->str[v->lantern_listening ? LC_STR_LANTERN_LISTEN : LC_STR_LANTERN_USE_OK],
+             MARGIN, CONTENT_W, 239, 22, LV_TEXT_ALIGN_CENTER);
+        hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_SELECT },
+                           { KEY_OK, GESTURE_HOLD, LC_STR_HINT_BACK } };
+        footer(hints, 2);
+    }
+}
+
+static void render_fortune(const lc_view_t *v)
+{
+    const lc_nav_t *nav = v->nav;
+    if (nav->fortune_stage >= LC_FORTUNE_LANTERN) {
+        render_lantern(v);
+        return;
+    }
+    bool cjk = lc_lang_is_cjk(L);
+    status_title(T->str[LC_STR_FORTUNE_TITLE]);
+    status_battery(v->battery);
+
+    if (nav->fortune_stage == LC_FORTUNE_OPEN && nav->fortune >= 0) {
+        if (cjk) {
+            fortune_stick(nav);
+        } else {
+            fortune_cookie_slip(nav);
+        }
+        hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_AGAIN },
+                           { KEY_DOWN, GESTURE_PRESS, LC_STR_LANTERN } };
+        footer(hints, 2);
+        return;
+    }
+    bool drawing = nav->fortune_stage == LC_FORTUNE_DRAWING;
+    fortune_vessel(cjk, drawing);
+    if (drawing) {
+        hint_t hints[] = { { KEY_OK, GESTURE_HOLD, LC_STR_HINT_BACK } };
+        footer(hints, 1);
+    } else {
+        hint_t hints[] = { { KEY_OK, GESTURE_PRESS, LC_STR_HINT_DRAW },
+                           { KEY_OK, GESTURE_HOLD, LC_STR_HINT_BACK } };
+        footer(hints, 2);
+    }
 }
 
 // ---------------------------------------------------------------- entry points
@@ -662,14 +1044,16 @@ void lc_ui_render(const lc_view_t *v)
     T = lc_text(L);
     lv_obj_clean(s_scr);
     switch (v->nav->page) {
-    case LC_PAGE_HOME: render_home(v); break;
+    case LC_PAGE_MONTH: render_month(v); break;
+    case LC_PAGE_DAY: render_day(v); break;
     case LC_PAGE_YI:
     case LC_PAGE_JI: render_detail(v); break;
-    case LC_PAGE_HAIRCUT: render_haircut(v); break;
     case LC_PAGE_MENU: render_menu(v); break;
     case LC_PAGE_SETTINGS: render_settings(v); break;
     case LC_PAGE_DATE: render_date(v); break;
     case LC_PAGE_WIFI: render_wifi(v); break;
     case LC_PAGE_PROVISION: render_provision(v); break;
+    case LC_PAGE_HELP: render_help(v); break;
+    case LC_PAGE_FORTUNE: render_fortune(v); break;
     }
 }

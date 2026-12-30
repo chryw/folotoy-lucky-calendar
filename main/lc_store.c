@@ -42,12 +42,16 @@ void lc_store_load_prefs(lc_prefs_t *prefs)
     prefs->tz = LC_DEFAULT_TZ;
     prefs->brightness = LC_DEFAULT_BRIGHTNESS;
     prefs->sleep = LC_DEFAULT_SLEEP;
+    prefs->layout = LC_DEFAULT_LAYOUT;
+    prefs->sound = LC_DEFAULT_SOUND;
     nvs_handle_t h;
     if (!s_ready || nvs_open(NS_CFG, NVS_READONLY, &h) != ESP_OK) return;
     prefs->lang = get_u8(h, "lang", prefs->lang, LC_LANG_COUNT);
     prefs->tz = get_u8(h, "tz", prefs->tz, LC_TZ_COUNT);
     prefs->brightness = get_u8(h, "bright", prefs->brightness, LC_BRIGHTNESS_COUNT);
     prefs->sleep = get_u8(h, "sleep", prefs->sleep, LC_SLEEP_COUNT);
+    prefs->layout = get_u8(h, "layout", prefs->layout, LC_LAYOUT_COUNT);
+    prefs->sound = get_u8(h, "sound", prefs->sound, LC_SOUND_COUNT);
     nvs_close(h);
 }
 
@@ -59,6 +63,8 @@ void lc_store_save_prefs(const lc_prefs_t *prefs)
     nvs_set_u8(h, "tz", prefs->tz);
     nvs_set_u8(h, "bright", prefs->brightness);
     nvs_set_u8(h, "sleep", prefs->sleep);
+    nvs_set_u8(h, "layout", prefs->layout);
+    nvs_set_u8(h, "sound", prefs->sound);
     if (nvs_commit(h) != ESP_OK) ESP_LOGW(TAG, "prefs commit failed");
     nvs_close(h);
 }
@@ -112,7 +118,7 @@ esp_err_t lc_store_save_year(int year, const uint8_t *data, size_t size)
     int count = lc_store_list_years(years, 8);
     bool present = false;
     for (int i = 0; i < count; i++) present |= years[i] == year;
-    if (!present && count >= LC_STORE_MAX_YEARS) {
+    if (!present && count >= LC_ALMANAC_CACHE_YEARS) {
         int oldest = 0;
         for (int i = 1; i < count; i++) {
             if (years[i] < years[oldest]) oldest = i;

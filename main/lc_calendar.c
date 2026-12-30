@@ -74,6 +74,41 @@ int lc_weekday(lc_date_t date)
     return (int)(w < 0 ? w + 7 : w);
 }
 
+static bool fixed_us_holiday(lc_date_t date)
+{
+    switch (date.month) {
+    case 1: return date.day == 1;
+    case 6: return date.day == 19 && date.year >= 2021;
+    case 7: return date.day == 4;
+    case 11: return date.day == 11;
+    case 12: return date.day == 25;
+    default: return false;
+    }
+}
+
+bool lc_is_us_federal_holiday(lc_date_t date)
+{
+    if (date.year < 2000) return false;
+    if (fixed_us_holiday(date)) return true;
+
+    int weekday = lc_weekday(date);
+    // Fixed holidays falling on a weekend are also observed on Friday or Monday.
+    if (weekday == 5 && fixed_us_holiday(lc_date_add(date, 1))) return true;
+    if (weekday == 1 && fixed_us_holiday(lc_date_add(date, -1))) return true;
+
+    int day = date.day;
+    if (weekday == 1) {
+        switch (date.month) {
+        case 1:
+        case 2: return day >= 15 && day <= 21;
+        case 5: return day >= 25;
+        case 9: return day <= 7;
+        case 10: return day >= 8 && day <= 14;
+        }
+    }
+    return weekday == 4 && date.month == 11 && day >= 22 && day <= 28;
+}
+
 int lc_day_of_year(lc_date_t date)
 {
     lc_date_t first = { date.year, 1, 1 };

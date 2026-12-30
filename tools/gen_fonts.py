@@ -62,6 +62,13 @@ LANGS = {
     "hans": ("main/lc_text_zh_hans.c", "NotoSansCJKsc-Regular.otf", "NotoSansCJKsc-Medium.otf"),
     "hant": ("main/lc_text_zh_hant.c", "NotoSansCJKtc-Regular.otf", "NotoSansCJKtc-Medium.otf"),
 }
+# Fortune texts are kept out of "all": only the styles that render them
+# (CJK verse M17, note R15) carry their glyphs, which keeps Flash use small.
+FORTUNES = {
+    "en": "main/lc_fortune_en.c",
+    "hans": "main/lc_fortune_zh_hans.c",
+    "hant": "main/lc_fortune_zh_hant.c",
+}
 
 ASCII = "".join(chr(c) for c in range(0x20, 0x7F))
 DIGITS = "0123456789"
@@ -74,13 +81,13 @@ TEXT_STYLES = {
         ("r12", "R", 12, "all"), ("m12", "M", 12, "all"), ("m10", "M", 10, "OKHOLD"),
         ("m13", "M", 13, "all"), ("r13", "R", 13, "all"), ("r15", "R", 15, "all"),
         ("m16", "M", 16, "all"), ("r16", "R", 16, "all"),
-        ("m26", "M", 26, DIGITS + ":-"), ("m76", "M", 76, DIGITS),
+        ("m26", "M", 26, DIGITS + ":-"), ("m76", "M", 76, DIGITS + ":"),
     ],
     "cjk": [
         ("r12", "R", 12, "all"), ("m12", "M", 12, "all"), ("m10", "M", 10, "OKHOLD"),
-        ("m13", "M", 13, "all"), ("r13", "R", 13, "all"), ("r15", "R", 15, "all"),
-        ("m16", "M", 16, "all"), ("r17", "R", 17, "all"), ("m17", "M", 17, "all"),
-        ("m24", "M", 24, "seal"), ("m26", "M", 26, "lunar"), ("m76", "M", 76, DIGITS),
+        ("m13", "M", 13, "all"), ("r13", "R", 13, "all"), ("r15", "R", 15, "fortune"),
+        ("m16", "M", 16, "all"), ("r17", "R", 17, "all"), ("m17", "M", 17, "fortune"),
+        ("m26", "M", 26, "lunar"), ("m76", "M", 76, DIGITS + ":"),
     ],
 }
 
@@ -91,14 +98,16 @@ ICONS = {
     "battery-warning": 0xE3AC, "scissors": 0xE14E, "calendar-check": 0xE2B7,
     "calendar-days": 0xE2B9, "settings": 0xE154, "languages": 0xE0FE, "globe": 0xE0E8,
     "wifi": 0xE1AE, "wifi-off": 0xE1AF, "refresh-cw": 0xE145, "sun": 0xE178,
-    "timer": 0xE1E0, "check": 0xE06C, "x": 0xE1B2, "bluetooth": 0xE05C,
+    "timer": 0xE1E0, "bluetooth": 0xE05C,
+    "clock": 0xE087, "circle-help": 0xE082, "cookie": 0xE26B, "scroll-text": 0xE45F,
+    "volume-2": 0xE1AB,
 }
 ICON_SIZES = {
     12: ["chevron-up", "chevron-down", "chevrons-up-down", "scissors"],
     16: ["chevron-right", "scissors", "calendar-check", "calendar-days", "settings",
-         "languages", "globe", "wifi", "wifi-off", "refresh-cw", "sun", "timer", "bluetooth"],
+         "languages", "globe", "wifi", "wifi-off", "refresh-cw", "sun", "timer", "bluetooth",
+         "clock", "circle-help", "cookie", "scroll-text", "volume-2"],
     18: ["battery-low", "battery-medium", "battery-full", "battery-warning"],
-    24: ["check", "x"],
 }
 
 
@@ -189,8 +198,8 @@ def main() -> int:
         all_text = "".join(sorted(set("".join(strings) + ASCII + EXTRA)))
         inventories = {
             "all": all_text,
-            "seal": "".join(sorted(set("\u5B9C\u5FCC"))),
             "lunar": "".join(sorted(set(lunar_text(strings) + DIGITS + ":-"))),
+            "fortune": "".join(sorted(set(all_text + "".join(table_text(FORTUNES[lang]))))),
         }
         styles = TEXT_STYLES["en" if lang == "en" else "cjk"]
         for style, weight, size, inventory in styles:

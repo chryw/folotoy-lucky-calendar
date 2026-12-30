@@ -12,7 +12,8 @@
 #define LC_ALMANAC_HEADER_SIZE 16
 #define LC_ALMANAC_RECORD_SIZE 12
 #define LC_ALMANAC_FORMAT_VERSION 1
-#define LC_ALMANAC_MAX_YEARS 4
+#define LC_ALMANAC_BUNDLED_YEARS 9
+#define LC_ALMANAC_CACHE_YEARS 2
 #define LC_ALMANAC_MAX_FILE_SIZE (LC_ALMANAC_HEADER_SIZE + 366 * LC_ALMANAC_RECORD_SIZE + 4)
 
 typedef enum {
@@ -97,8 +98,9 @@ typedef struct {
 } lc_year_t;
 
 typedef struct {
-    lc_year_t years[LC_ALMANAC_MAX_YEARS];
+    lc_year_t years[LC_ALMANAC_BUNDLED_YEARS + LC_ALMANAC_CACHE_YEARS];
     int count;
+    int bundled_count;
 } lc_almanac_t;
 
 uint32_t lc_crc32(const uint8_t *data, size_t len);
@@ -108,9 +110,10 @@ lc_almanac_err_t lc_almanac_parse(const uint8_t *data, size_t size, lc_year_t *o
 bool lc_year_day(const lc_year_t *year, int day_index, lc_day_t *out);
 
 void lc_almanac_init(lc_almanac_t *almanac);
-// Adds or replaces a year. Returns the replaced data pointer (NULL if none) so the
-// caller can free an owned copy, or `year->data` itself when the existing year
-// has a newer or equal revision and the new one was rejected.
+// Registers validated built-in data before installing any downloads.
+bool lc_almanac_add_bundled(lc_almanac_t *almanac, const lc_year_t *year);
+// A download can override but never evict bundled data. Returns an evicted
+// download (caller frees it), NULL, or year->data if the download was rejected.
 const uint8_t *lc_almanac_install(lc_almanac_t *almanac, const lc_year_t *year);
 const lc_year_t *lc_almanac_find_year(const lc_almanac_t *almanac, int year);
 bool lc_almanac_lookup(const lc_almanac_t *almanac, lc_date_t date, lc_day_t *out);

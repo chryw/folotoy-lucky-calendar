@@ -25,6 +25,8 @@ int32_t lc_date_diff(lc_date_t a, lc_date_t b);
 
 // 0 = Sunday .. 6 = Saturday.
 int lc_weekday(lc_date_t date);
+// Nationwide US federal holidays since 2000, including Friday/Monday observance.
+bool lc_is_us_federal_holiday(lc_date_t date);
 // 0-based day index inside its year.
 int lc_day_of_year(lc_date_t date);
 
