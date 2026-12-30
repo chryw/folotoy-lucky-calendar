@@ -10,7 +10,7 @@
 
 ## 触发条件
 
-- **push 到应用分支**：推送到 `feature/lucky-calendar` 时自动构建并上传可下载的 Actions 固件产物，不会创建 Release。
+- **push 到应用分支**：推送到 `main` 时自动构建并上传可下载的 Actions 固件产物，不会创建 Release。
 - **push tag**：当向仓库推送 tag（如 `v1.0.0`、`v0.1.0-feature/xxx`）时触发自动构建，并在构建成功后自动创建 Release（带固件产物）。
 - **workflow_dispatch**：可在 GitHub Actions 页面手动触发（用于调试/预发布验证）。
 

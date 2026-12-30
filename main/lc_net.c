@@ -34,9 +34,10 @@
 
 static const char *TAG = "lc_net";
 
-// Yearly almanac files published with this application.
+// Yearly almanac files published with this application. Earlier releases used
+// the pre-rename branch path, which GitHub redirects to main.
 #define UPDATE_URL_FMT \
-    "https://raw.githubusercontent.com/chryw/folotoy-lucky-calendar/feature/lucky-calendar/data/almanac/%d.bin"
+    "https://raw.githubusercontent.com/chryw/folotoy-lucky-calendar/main/data/almanac/%d.bin"
 // The FoloToy provisioning mini program lists devices whose name starts with "BLUFI".
 static const char *DEVICE_NAME = "BLUFI_FoloPassport";
 
