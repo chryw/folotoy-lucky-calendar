@@ -2,21 +2,25 @@
 
 # 黄历 · Lucky Calendar
 
-把一本传统黄历装进 FoloToy AI Passport。翻看月历，查农历、节日和每日宜忌，也能一眼找到本月的理发吉日。想给自己一点鼓励，中文版可以摇签，英文版可以掰开幸运饼干。看完签文，对着麦克风轻轻吹气或按 OK，盖上朱红平安印，把好运带走。
+随身翻看传统黄历：查看公历、农历与节日，浏览每日宜忌和理发吉日；也能摇签或拆开幸运饼干，再轻轻出声或按下 OK，为签文盖上朱红平安印。
 
-[在浏览器中试玩](https://apsimulator.folotoy.com/?play=403) · [查看 FoloToy 社区作品](https://ai-passport.folotoy.cn/plays/3802/)
+适用于 FoloToy AI Passport 标准版和 Motion 版。支持 English、简体中文和繁體中文，内置 2023–2031 年历，可离线使用，也可通过 Wi-Fi 更新。
 
-- 界面语言：English、简体中文、繁體中文
-- 数据：内置 2023–2031 年，支持通过 Wi-Fi 更新
-- 操作：三个硬件按键（UP、DOWN、OK）
+[在浏览器中试玩](https://apsimulator.folotoy.com/?play=403) ·
+[查看 FoloToy 社区作品](https://ai-passport.folotoy.cn/plays/3802/) ·
+[快速入门](docs/development/release/lucky-calendar/how-to-play.zh.txt) ·
+[下载固件](https://github.com/chryw/folotoy-lucky-calendar/releases)
 
-本分支替换了基线硬件测试 demo，板级约定、BSP 和仓库规则保持不变，详见[项目文档](docs/README.zh_CN.md)。
+## 玩法预览
 
-## 社区发布素材
-
-中文标题用**黄历**，简介用上方首段。Global 站的英文标题是 **Lucky Calendar**，简介和玩法说明见[英文版](README.md#community-listing)。使用以正月初一为主题的[春节封面](assets/images/lucky-calendar/lucky-calendar-cover.zh.png)，再按顺序上传[中文预览图](assets/README.zh_CN.md#黄历社区发布图片)：每日宜忌、理发吉日、抽签盖平安印。设备兼容性选择**两版通用（标准版 + Motion 版）**，固件使用已校验的合并镜像 `lucky-calendar-full.bin`。
-
-**玩法说明：** 使用独立的[中文快速入门](docs/development/release/lucky-calendar/how-to-play.zh.txt)。[构建流水线](docs/development/ci/CI-build-and-release.zh_CN.md#社区预览)会将固件、发布文案、快速入门和图片一起打包。
+<p align="center">
+  <a href="assets/images/lucky-calendar/lucky-calendar-cover.zh.png"><img src="assets/images/lucky-calendar/lucky-calendar-cover.zh.png" width="340" alt="黄历春节封面，显示二〇二七年二月六日和农历正月初一"></a>
+  <a href="assets/images/lucky-calendar/lucky-calendar-almanac.zh.png"><img src="assets/images/lucky-calendar/lucky-calendar-almanac.zh.png" width="340" alt="同一天的黄历建议分为宜、忌两页"></a>
+</p>
+<p align="center">
+  <a href="assets/images/lucky-calendar/lucky-calendar-haircut.zh.png"><img src="assets/images/lucky-calendar/lucky-calendar-haircut.zh.png" width="340" alt="二月月历用剪刀标记理发吉日，并显示下一个吉日"></a>
+  <a href="assets/images/lucky-calendar/lucky-calendar-fortune.zh.png"><img src="assets/images/lucky-calendar/lucky-calendar-fortune.zh.png" width="340" alt="读完签文后，签纸上盖着朱红平安印"></a>
+</p>
 
 ## 页面与按键
 
@@ -124,6 +128,8 @@ docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.3 \
 
 ## 源码导览
 
+本分支替换了基线硬件测试 demo，板级约定、BSP 和仓库规则保持不变，详见[项目文档](docs/README.zh_CN.md)。
+
 | 路径 | 作用 |
 | --- | --- |
 | `main/main.c` | 事件、按键、电源与息屏 |
@@ -137,3 +143,7 @@ docker run --rm -v "$PWD":/project -w /project espressif/idf:v5.5.3 \
 | `main/lc_fortune*.c` | 签文与抽签 |
 | `main/lc_sfx.c`、`main/lc_audio.c` | 音效合成与播放任务 |
 | `tools/gen_almanac.py`、`tools/gen_fonts.py`、`tools/gen_fortune_art.py` | 数据、字体与图片生成工具 |
+
+## 社区发布素材
+
+[构建流水线](docs/development/ci/CI-build-and-release.zh_CN.md#社区预览)会把已校验的合并固件、中英文 README 的标题与首段简介、独立快速入门，以及上方同一套[本地化封面与预览图](assets/README.zh_CN.md#黄历社区发布图片)一起打包。发布时选择**两版通用（标准版 + Motion 版）**。

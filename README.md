@@ -2,36 +2,28 @@
 
 # Lucky Calendar · 黄历
 
-Carry a traditional Chinese almanac on your FoloToy AI Passport. Flip through
-the month to see lunar dates and festivals, check what the almanac favors or
-avoids each day, or spot the month's lucky haircut days. For a little
-encouragement, crack a fortune cookie in English or draw a fortune stick in
-Simplified or Traditional Chinese. Then blow gently toward the mic or press OK
-to stamp it with a red seal and take your luck with you.
+A Chinese almanac for lunar dates, festivals, daily Favor and Avoid, and lucky
+haircut days. Draw a fortune stick or open a fortune cookie, then make a steady
+sound or press OK to mark your note with a vermilion seal.
 
-[Try Lucky Calendar in your browser](https://apsimulator.folotoy.com/?play=403) ·
-[View the FoloToy community listing](https://ai-passport.folotoy.com/plays/403/)
+For FoloToy AI Passport (Standard and Motion). Works offline in English,
+简体中文, and 繁體中文, with calendar data for 2023–2031 and optional Wi-Fi updates.
 
-- Languages: English, 简体中文, 繁體中文
-- Data: 2023–2031 are built in; updates are available over Wi-Fi
-- Controls: the three hardware keys (UP, DOWN, OK)
+[Try in your browser](https://apsimulator.folotoy.com/?play=403) ·
+[View on FoloToy](https://ai-passport.folotoy.com/plays/403/) ·
+[Quick start](docs/development/release/lucky-calendar/how-to-play.en.txt) ·
+[Download firmware](https://github.com/chryw/folotoy-lucky-calendar/releases)
 
-This branch replaces the baseline hardware-test demo. The board contract,
-BSP, and repository rules are unchanged; see the
-[project documentation](docs/README.md).
+## Preview
 
-## Community listing
-
-Use **Lucky Calendar** as the title and the opening paragraph above as the
-description. Use the [Lunar New Year cover](assets/images/lucky-calendar/lucky-calendar-cover.en.png)
-and the English [gallery in listing order](assets/README.md#lucky-calendar-listing-artwork):
-daily Favor & Avoid, haircut days, then the fortune cookie and good-luck seal.
-Select **Both editions (Standard + Motion)** and upload the
-verified merged firmware, `lucky-calendar-full.bin`.
-
-**How to play:** Use the [standalone quick start](docs/development/release/lucky-calendar/how-to-play.en.txt).
-The [build pipeline](docs/development/ci/CI-build-and-release.md#community-preview)
-packages the firmware, listing copy, quick starts and images together.
+<p align="center">
+  <a href="assets/images/lucky-calendar/lucky-calendar-cover.en.png"><img src="assets/images/lucky-calendar/lucky-calendar-cover.en.png" width="340" alt="Chinese Almanac cover showing the Gregorian and lunar dates for Lunar New Year 2027"></a>
+  <a href="assets/images/lucky-calendar/lucky-calendar-almanac.en.png"><img src="assets/images/lucky-calendar/lucky-calendar-almanac.en.png" width="340" alt="The daily almanac shows Favor and Avoid on separate pages"></a>
+</p>
+<p align="center">
+  <a href="assets/images/lucky-calendar/lucky-calendar-haircut.en.png"><img src="assets/images/lucky-calendar/lucky-calendar-haircut.en.png" width="340" alt="Scissors mark February's lucky haircut days in the month view"></a>
+  <a href="assets/images/lucky-calendar/lucky-calendar-fortune.en.png"><img src="assets/images/lucky-calendar/lucky-calendar-fortune.en.png" width="340" alt="An opened fortune cookie and the prompt to stamp its message"></a>
+</p>
 
 ## Pages and keys
 
@@ -216,6 +208,10 @@ verified `FoloToy-AI-Passport-full.bin` used by the tooling. To flash it, see
 
 ## Source map
 
+This branch replaces the baseline hardware-test demo. The board contract,
+BSP, and repository rules are unchanged; see the
+[project documentation](docs/README.md).
+
 | Path | Role |
 | --- | --- |
 | `main/main.c` | Events, keys, power and screen sleep |
@@ -229,3 +225,11 @@ verified `FoloToy-AI-Passport-full.bin` used by the tooling. To flash it, see
 | `main/lc_fortune*.c` | Fortune messages and draw |
 | `main/lc_sfx.c`, `main/lc_audio.c` | Sound effect synthesis and playback task |
 | `tools/gen_almanac.py`, `tools/gen_fonts.py`, `tools/gen_fortune_art.py` | Data, font and picture generators |
+
+## Community listing
+
+The [build pipeline](docs/development/ci/CI-build-and-release.md#community-preview)
+packages the verified merged firmware, the title and opening description
+from each README, the standalone quick starts, and the same
+[localized cover and gallery](assets/README.md#lucky-calendar-listing-artwork)
+shown above. Publish with **Both editions (Standard + Motion)**.
