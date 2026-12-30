@@ -38,6 +38,8 @@ jobs:
           extra_docker_args: >-
             -e CCACHE_DIR=/app/${{ github.repository }}/.ccache
             -e IDF_CCACHE_ENABLE=1
+            -e GITHUB_REF_TYPE
+            -e GITHUB_REF_NAME
           command: ./tools/validate.sh --firmware && python3 -B tools/package_lucky_calendar.py
 
       - name: Upload firmware and preview package
@@ -47,6 +49,7 @@ jobs:
           path: |
             build/lucky-calendar-full.bin
             build/lucky-calendar-preview.zip
+            build/release-notes.md
           if-no-files-found: error
 
   release:
@@ -56,20 +59,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-
-      - name: Read annotated tag release notes
-        shell: bash
-        run: |
-          ref="refs/tags/${GITHUB_REF_NAME}"
-          : > "${RUNNER_TEMP}/lucky-calendar-release-notes.md"
-          if [[ "$(git cat-file -t "${ref}")" == tag ]]; then
-            git for-each-ref --format='%(contents:subject)%0a%0a%(contents:body)' "${ref}" \
-              > "${RUNNER_TEMP}/lucky-calendar-release-notes.md"
-          fi
-
       - name: Download firmware artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -80,7 +69,7 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: "${{ github.ref_name }}"
-          body_path: ${{ runner.temp }}/lucky-calendar-release-notes.md
+          body_path: release/release-notes.md
           files: |
             release/lucky-calendar-full.bin
             release/lucky-calendar-preview.zip

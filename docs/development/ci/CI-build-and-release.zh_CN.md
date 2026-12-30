@@ -31,27 +31,40 @@
 - `lucky-calendar-full.bin`：合并后的完整固件，可直接烧录。
 - `lucky-calendar-preview.zip`：社区投稿资料包，与上述固件一并发布。
 
+## 发布清单
+
+1. 在 [`release-notes.en.txt`](../release/lucky-calendar/release-notes.en.txt) 和
+   [`release-notes.zh.txt`](../release/lucky-calendar/release-notes.zh.txt) 中写好本次面向玩家的更新内容。
+   第一行写新 tag，只描述本次发布。
+2. 提交后从 `main` 推送 tag，例如
+   `git tag v0.2.0-lucky-calendar && git push origin v0.2.0-lucky-calendar`。
+   任一说明文件的第一行与 tag 不一致时，tag 构建会失败。
+   CI 会创建 GitHub Release，附上版本说明、烧录方法、`lucky-calendar-full.bin` 和 `lucky-calendar-preview.zip`。
+3. 更新 FoloToy 时，打开创作者中心，选择“黄历”（作品 3802），申请开启海外同步的更新，复制提示词。然后运行
+   `python3 -B tools/publish_lucky_calendar.py --tag v0.2.0-lucky-calendar`，
+   按提示粘贴整段提示词或其中的 `fapc_` 授权码（输入不显示）。
+   脚本先提交国内站，再提交 Global 站，两站使用同一份版本说明。
+
 ## 社区预览
 
 每次构建都会同时打包 `lucky-calendar-preview.zip`。在本地先运行
 `./tools/validate.sh --firmware`，再运行 `python3 -B tools/package_lucky_calendar.py`。
-脚本先核对固件及其验证档案，再从应用的中英文 README 读取标题和简介，连同独立的快速入门与[中英文竖版图片](../../../assets/README.zh_CN.md#黄历社区发布图片)打包。CI 不授权、不上传至社区。
+脚本先核对固件及其验证档案，再从应用的中英文 README 读取标题和简介，连同独立的快速入门、版本说明与[中英文竖版图片](../../../assets/README.zh_CN.md#黄历社区发布图片)打包。CI 不授权、不上传至社区。
 
 已上架作品：[国内站 3802](https://ai-passport.folotoy.cn/plays/3802/) 和
 [Global 站 403](https://ai-passport.folotoy.com/plays/403/)，兼容性均为 `standard`。
 [浏览器预览](https://apsimulator.folotoy.com/?play=403)运行 Global 站最新审核通过的固件。
 
-1. 从 Release 下载（或在本地构建）`lucky-calendar-preview.zip`，检查中英文各一张封面、三张预览图，确认画面与当前应用一致。
-2. 安装或更新[官方发布工具](https://ai-passport.folotoy.cn/skills/folotoy-ai-passport-publisher.zip)（1.16.0 或更高）。
-   在创作者中心为国内作品 3802 申请开启海外同步的**更新**授权，在本机兑换：
-   `FOLOTOY_AI_PASSPORT_URL=https://ai-passport.folotoy.cn python3 publisher.py authorize --code-stdin --profile cn`。
-   授权码、令牌和发布工具配置不要放入 CI 或仓库。
-3. 把版本说明分别写进中文和英文文本文件，运行
-   `python3 -B tools/publish_lucky_calendar.py --changelog-zh-file release-notes.zh.txt --changelog-en-file release-notes.en.txt`。
-   脚本先预览两站并核对 `standard` 兼容性，再依次更新国内站和 Global 站的现有作品，不创建新作品。
-   用 `--package` 指定下载的 ZIP，`--dry-run` 只预览不上传，`--publisher` 指定发布工具路径。简介和快速入门取自打包文件，版本说明单独提交。国内站使用中文图片，Global 站使用英文图片。
-4. 投稿响应不明确时，先运行 `publisher.py projects --profile cn` 和 `--profile com` 查看状态，再决定是否重试。不要为了重试新建作品。
-5. Global 站通过新版审核后，先在浏览器预览验证，再把链接加到对应的 GitHub Release 说明。审核中的版本不会替换公开固件。
+发布脚本需要在本机安装[官方发布工具](https://ai-passport.folotoy.cn/skills/folotoy-ai-passport-publisher.zip)（1.16.0 或更高）。
+授权码只在本机兑换；授权码、令牌和发布工具配置不要放入 CI 或仓库。
+上传前，脚本会预览两站并核对 `standard` 兼容性；只更新现有作品，不创建新作品。国内站使用中文图片，Global 站使用英文图片。
+
+- `--dry-run`：只预览，不需要授权码，也不上传。
+- `--package`：发布本地 ZIP，而不是 Release 中的 ZIP。
+- `--changelog-zh-file`、`--changelog-en-file`：覆盖打包的版本说明。
+- `--publisher`：指定安装在其他位置的发布工具。
+
+投稿响应不明确时，先运行 `publisher.py projects --profile cn` 和 `--profile com` 查看状态，再决定是否重试。不要为了重试新建作品。审核中的版本不会替换公开固件或浏览器预览。
 
 ## 在线烧录
 
@@ -90,19 +103,13 @@
 
 ## Release 说明
 
-tag 触发的 Release 只有在合并固件与它的 Release 说明一起发布时才完整。发布 Release 后，要写一份
-说明，向可能没读过仓库的用户解释这次构建。覆盖三块：
+tag 触发的 Release 只有在合并固件与它的 Release 说明一起发布时才完整。打 tag 前，按[发布清单](#发布清单)在两个
+`release-notes.*.txt` 文件中写好说明。内容简短、面向用户：本次新增或变更的功能、行为或修复，不是 commit 日志。
+以发布准备阶段的变更日志为依据，确保两者一致。
 
-- **功能（What's new / 功能）**：本次 Release 相对上一版新增或变更的功能、行为或修复。面向用户，
-  不是 commit 日志。
-- **方法（How to build / 方法）**：运行 `./tools/validate.sh --firmware` 生成并校验合并固件，
-  明确从 `0x0` 烧录的产物为 `lucky-calendar-full.bin`。单独执行 `idf.py build`
-  仅做增量编译，不生成也不校验合并完整镜像，不能作为交付命令的替代。
-- **使用（How to use / 使用）**：如何烧录（上方在线刷机工具），以及本次 Release 的关键交互或硬件
-  要求。
-
-用英文写 Release 说明（项目双语时再配一份简体中文），并将两种语言写入附注 tag 的消息中；
-workflow 会把 tag 消息用作 GitHub Release 说明。用户可见摘要以发布准备阶段的变更日志为依据，确保两者一致。
+打包脚本会在每种语言后追加通用的构建与烧录说明，生成 `release-notes.md` 作为 GitHub Release 正文；
+不含这些说明的同一份内容会作为 FoloToy 的更新说明。本地构建时运行 `./tools/validate.sh --firmware`，
+从 `0x0` 烧录 `lucky-calendar-full.bin`。单独执行 `idf.py build` 仅做增量编译，不生成也不校验合并完整镜像。
 
 ## 相关文件
 
