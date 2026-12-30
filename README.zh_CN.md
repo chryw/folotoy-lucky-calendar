@@ -14,7 +14,7 @@
 
 ## 社区发布素材
 
-中文标题用**黄历**，简介用上方首段。Global 站的英文标题是 **Lucky Calendar**，简介和玩法说明见[英文版](README.md#community-listing)。上传标有本月理发吉日的[竖版封面](assets/images/lucky-calendar/lucky-calendar-cover.png)，再添加[同一天的宜忌对照图](assets/images/lucky-calendar/lucky-calendar-almanac.png)。设备兼容性选择**两版通用（标准版 + Motion 版）**，固件使用已校验的合并镜像 `lucky-calendar-full.bin`。
+中文标题用**黄历**，简介用上方首段。Global 站的英文标题是 **Lucky Calendar**，简介和玩法说明见[英文版](README.md#community-listing)。使用以正月初一为主题的[春节封面](assets/images/lucky-calendar/lucky-calendar-cover.zh.png)，再按顺序上传[中文预览图](assets/README.zh_CN.md#黄历社区发布图片)：每日宜忌、理发吉日、抽签放花灯。设备兼容性选择**两版通用（标准版 + Motion 版）**，固件使用已校验的合并镜像 `lucky-calendar-full.bin`。
 
 **玩法说明：** 使用独立的[中文快速入门](docs/development/release/lucky-calendar/how-to-play.zh.txt)。[构建流水线](docs/development/ci/CI-build-and-release.zh_CN.md#社区预览)会将固件、发布文案、快速入门和图片一起打包。
 

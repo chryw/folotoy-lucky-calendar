@@ -82,15 +82,21 @@ sound files are stored.
 
 ### Lucky Calendar listing artwork
 
-The [cover](images/lucky-calendar/lucky-calendar-cover.png) and
-[almanac preview](images/lucky-calendar/lucky-calendar-almanac.png) are
-900 × 1200 PNGs for the community listing. The cover shows the month with
-haircut days marked; the preview pairs the favor and avoid screens for the
-same lunar date. All screens are English captures of Lucky Calendar in the
-Passport simulator. The frames and captions are presentation artwork, not
-part of the app. These repository
-assets are not compiled into the firmware. Use the
-[listing copy and upload notes](../README.md#community-listing) in the app README.
+Each site gets a 900 × 1200 PNG cover and three gallery images, in this order:
+
+| Placement | Global | China |
+| --- | --- | --- |
+| Cover: Lunar New Year 2027 | [English](images/lucky-calendar/lucky-calendar-cover.en.png) | [Simplified Chinese](images/lucky-calendar/lucky-calendar-cover.zh.png) |
+| 1. Daily Favor and Avoid for the same date | [English](images/lucky-calendar/lucky-calendar-almanac.en.png) | [Simplified Chinese](images/lucky-calendar/lucky-calendar-almanac.zh.png) |
+| 2. Haircut days marked in February | [English](images/lucky-calendar/lucky-calendar-haircut.en.png) | [Simplified Chinese](images/lucky-calendar/lucky-calendar-haircut.zh.png) |
+| 3. Fortune and wish lantern | [English](images/lucky-calendar/lucky-calendar-fortune.en.png) | [Simplified Chinese](images/lucky-calendar/lucky-calendar-fortune.zh.png) |
+
+The screens are localized app captures from the Passport simulator, set to
+February 6, 2027. The surrounding frames, captions, and date callouts are
+presentation artwork, not app UI. None of these PNGs are compiled into the
+firmware. When refreshing them, use the same set date across matching screens,
+capture the completed fortune, and inspect both finished sets before upload.
+See the app README for [listing copy and upload notes](../README.md#community-listing).
 
 ## Music and sound effects
 

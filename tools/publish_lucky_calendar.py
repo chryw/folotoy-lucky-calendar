@@ -16,6 +16,8 @@ import sys
 import tempfile
 import zipfile
 
+from package_lucky_calendar import artwork_names
+
 CN_URL = "https://ai-passport.folotoy.cn"
 SOURCE_URL = "https://github.com/chryw/folotoy-lucky-calendar"
 COMPATIBILITY = "standard"
@@ -30,13 +32,15 @@ def submit_args(profile: str, files: Path) -> list[str]:
         return (files / name).read_text(encoding="utf-8").strip()
 
     locales = ("zh", "en") if profile == "cn" else ("en",)
+    cover, *gallery = artwork_names(locales[0])
     args = [
         "submit", "--profile", profile, "--source-locale", locales[0],
         "--project-id", str(PROJECT_IDS[profile]),
         "--device-compatibility", COMPATIBILITY, "--source-url", SOURCE_URL,
-        "--firmware", "lucky-calendar-full.bin", "--cover", "lucky-calendar-cover.png",
-        "--image", "lucky-calendar-almanac.png",
+        "--firmware", "lucky-calendar-full.bin", "--cover", cover,
     ]
+    for image in gallery:
+        args += ["--image", image]
     if profile == "cn":
         args += ["--us-project-id", str(PROJECT_IDS["com"])]
     for lang in locales:

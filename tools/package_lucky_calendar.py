@@ -9,6 +9,13 @@ import zipfile
 from archive_firmware import FULL_BIN, verify_archive
 
 
+def artwork_names(locale: str) -> tuple[str, ...]:
+    return tuple(
+        f"lucky-calendar-{name}.{locale}.png"
+        for name in ("cover", "almanac", "haircut", "fortune")
+    )
+
+
 def listing_copy(readme: Path) -> tuple[str, str]:
     listing = re.search(r"^# ([^\n]+)\n\n(.+?)\n\n", readme.read_text(encoding="utf-8"), re.M | re.S)
     if not listing:
@@ -34,14 +41,14 @@ def main() -> None:
         for path in (
             instructions / "how-to-play.en.txt",
             instructions / "how-to-play.zh.txt",
-            images / "lucky-calendar-cover.png",
-            images / "lucky-calendar-almanac.png",
         )
     }
     for locale, readme in (("en", "README.md"), ("zh", "README.zh_CN.md")):
         title, description = listing_copy(root / readme)
         members[f"title.{locale}.txt"] = title.encode("utf-8")
         members[f"description.{locale}.txt"] = description.encode("utf-8")
+        for name in artwork_names(locale):
+            members[name] = (images / name).read_bytes()
     package = build / "lucky-calendar-preview.zip"
     with zipfile.ZipFile(package, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr(firmware.name, firmware_bytes)

@@ -64,7 +64,16 @@
 
 ### 黄历社区发布图片
 
-[封面](images/lucky-calendar/lucky-calendar-cover.png)与[宜忌预览](images/lucky-calendar/lucky-calendar-almanac.png)均为 900 × 1200 PNG，用于社区发布。封面展示标有理发吉日的月历，预览并排展示同一天的宜、忌两页。画面均来自 Passport 模拟器中的黄历英文界面；外框和说明文字仅用于展示，并非应用界面。这些素材不编入固件。发布文案及上传说明见应用 README 的[社区发布素材](../README.zh_CN.md#社区发布素材)。
+两个站点各使用一张封面和三张预览图，均为 900 × 1200 PNG，顺序如下：
+
+| 位置 | Global 站 | 国内站 |
+| --- | --- | --- |
+| 封面：2027 年春节 | [英文](images/lucky-calendar/lucky-calendar-cover.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-cover.zh.png) |
+| 1. 同一天的宜忌 | [英文](images/lucky-calendar/lucky-calendar-almanac.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-almanac.zh.png) |
+| 2. 二月理发吉日 | [英文](images/lucky-calendar/lucky-calendar-haircut.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-haircut.zh.png) |
+| 3. 抽签与花灯 | [英文](images/lucky-calendar/lucky-calendar-fortune.en.png) | [简体中文](images/lucky-calendar/lucky-calendar-fortune.zh.png) |
+
+截取 Passport 模拟器里设置为 2027 年 2 月 6 日的中英文应用画面。外框、说明文字和日期标注仅用于展示，不是应用界面。这些 PNG 不编入固件。更新时，成对页面使用同一个已设置的日期，等签文完整显示后再截图，并在上传前检查两套成品。发布文案及上传说明见应用 README 的[社区发布素材](../README.zh_CN.md#社区发布素材)。
 
 ## 音乐与音效（music）
 

@@ -17,7 +17,8 @@ To reproduce it locally, run `./tools/validate.sh --firmware` followed by
 `python3 -B tools/package_lucky_calendar.py`. The packager matches the firmware
 to its verified archive before writing the ZIP. It reads the title and
 description from each app README and includes separate quick-start files and
-the finished portrait images. CI does not authorize or submit to the community.
+[localized portrait artwork](../../../assets/README.md#lucky-calendar-listing-artwork).
+CI does not authorize or submit to the community.
 
 Published listings: [China 3802](https://ai-passport.folotoy.cn/plays/3802/)
 and [Global 403](https://ai-passport.folotoy.com/plays/403/), both `standard`.
@@ -25,8 +26,8 @@ The [browser preview](https://apsimulator.folotoy.com/?play=403) runs the latest
 approved Global firmware.
 
 1. Download `lucky-calendar-preview.zip` from the release (or build it
-   locally) and open its cover and gallery image to confirm they show the
-   current app.
+   locally) and inspect both covers and the three gallery images per language
+   to confirm they show the current app.
 2. Install or update the
    [official publisher](https://ai-passport.folotoy.cn/skills/folotoy-ai-passport-publisher.zip)
    (1.16.0 or later). In Creator Center, request an **update** grant for
@@ -39,7 +40,8 @@ approved Global firmware.
    before updating China, then Global. It never creates a new listing.
    Use `--package` to point to a downloaded ZIP, `--dry-run` to preview without
    uploading, and `--publisher` if the skill lives elsewhere. Descriptions
-   and quick starts come from the package; release notes stay separate.
+   and quick starts come from the package; release notes stay separate. China
+   gets the Chinese artwork and Global gets the English artwork.
 4. If a response is unclear, run `publisher.py projects --profile cn` and
    `--profile com` before retrying. Never create a new project to retry.
 5. Once Global approves the new revision, verify it in the browser preview

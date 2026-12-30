@@ -35,13 +35,13 @@
 
 每次构建都会同时打包 `lucky-calendar-preview.zip`。在本地先运行
 `./tools/validate.sh --firmware`，再运行 `python3 -B tools/package_lucky_calendar.py`。
-脚本先核对固件及其验证档案，再从应用的中英文 README 读取标题和简介，连同独立的快速入门与成品竖图打包。CI 不授权、不上传至社区。
+脚本先核对固件及其验证档案，再从应用的中英文 README 读取标题和简介，连同独立的快速入门与[中英文竖版图片](../../../assets/README.zh_CN.md#黄历社区发布图片)打包。CI 不授权、不上传至社区。
 
 已上架作品：[国内站 3802](https://ai-passport.folotoy.cn/plays/3802/) 和
 [Global 站 403](https://ai-passport.folotoy.com/plays/403/)，兼容性均为 `standard`。
 [浏览器预览](https://apsimulator.folotoy.com/?play=403)运行 Global 站最新审核通过的固件。
 
-1. 从 Release 下载（或在本地构建）`lucky-calendar-preview.zip`，打开其中的封面和预览图，确认画面与当前应用一致。
+1. 从 Release 下载（或在本地构建）`lucky-calendar-preview.zip`，检查中英文各一张封面、三张预览图，确认画面与当前应用一致。
 2. 安装或更新[官方发布工具](https://ai-passport.folotoy.cn/skills/folotoy-ai-passport-publisher.zip)（1.16.0 或更高）。
    在创作者中心为国内作品 3802 申请开启海外同步的**更新**授权，在本机兑换：
    `FOLOTOY_AI_PASSPORT_URL=https://ai-passport.folotoy.cn python3 publisher.py authorize --code-stdin --profile cn`。
@@ -49,7 +49,7 @@
 3. 把版本说明分别写进中文和英文文本文件，运行
    `python3 -B tools/publish_lucky_calendar.py --changelog-zh-file release-notes.zh.txt --changelog-en-file release-notes.en.txt`。
    脚本先预览两站并核对 `standard` 兼容性，再依次更新国内站和 Global 站的现有作品，不创建新作品。
-   用 `--package` 指定下载的 ZIP，`--dry-run` 只预览不上传，`--publisher` 指定发布工具路径。简介和快速入门取自打包文件，版本说明单独提交。
+   用 `--package` 指定下载的 ZIP，`--dry-run` 只预览不上传，`--publisher` 指定发布工具路径。简介和快速入门取自打包文件，版本说明单独提交。国内站使用中文图片，Global 站使用英文图片。
 4. 投稿响应不明确时，先运行 `publisher.py projects --profile cn` 和 `--profile com` 查看状态，再决定是否重试。不要为了重试新建作品。
 5. Global 站通过新版审核后，先在浏览器预览验证，再把链接加到对应的 GitHub Release 说明。审核中的版本不会替换公开固件。
 

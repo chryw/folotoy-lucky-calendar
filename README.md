@@ -23,8 +23,9 @@ BSP, and repository rules are unchanged; see the
 ## Community listing
 
 Use **Lucky Calendar** as the title and the opening paragraph above as the
-description. Upload the [portrait cover](assets/images/lucky-calendar/lucky-calendar-cover.png)
-showing the month's haircut days, and add the [side-by-side daily almanac preview](assets/images/lucky-calendar/lucky-calendar-almanac.png).
+description. Use the [Lunar New Year cover](assets/images/lucky-calendar/lucky-calendar-cover.en.png)
+and the English [gallery in listing order](assets/README.md#lucky-calendar-listing-artwork):
+daily Favor & Avoid, haircut days, then fortune cookie and wish lantern.
 Select **Both editions (Standard + Motion)** and upload the
 verified merged firmware, `lucky-calendar-full.bin`.
 

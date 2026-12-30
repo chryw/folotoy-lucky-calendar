@@ -46,6 +46,20 @@ class SubmitArgsTest(unittest.TestCase):
         self.assertFalse(any(arg.endswith("-zh") or arg.endswith("-zh-file") for arg in args))
         self.assertEqual(self.value(args, "--changelog-en-file"), "changelog.en.txt")
 
+    def test_artwork_is_localized_and_in_gallery_order(self):
+        for profile, locale in (("cn", "zh"), ("com", "en")):
+            with self.subTest(profile=profile):
+                args = submit_args(profile, self.files)
+                self.assertEqual(self.value(args, "--cover"), f"lucky-calendar-cover.{locale}.png")
+                self.assertEqual(
+                    [args[i + 1] for i, arg in enumerate(args) if arg == "--image"],
+                    [
+                        f"lucky-calendar-almanac.{locale}.png",
+                        f"lucky-calendar-haircut.{locale}.png",
+                        f"lucky-calendar-fortune.{locale}.png",
+                    ],
+                )
+
     def test_upload_requires_matching_update_and_synced_global_grant(self):
         package = self.files / "preview.zip"
         with ZipFile(package, "w") as archive:
@@ -56,17 +70,20 @@ class SubmitArgsTest(unittest.TestCase):
             "--changelog-zh-file", str(self.files / "description.zh.txt"),
             "--changelog-en-file", str(self.files / "description.en.txt"),
         ]
-        for project_id, scope, synced_id, expected in (
-            (10, "update_once", 403, []),
-            (3802, "create_once", 403, []),
-            (3802, "update_once", 404, ["cn"]),
-            (3802, "update_once", 403, ["cn", "com"]),
+        for project_id, scope, synced_id, dry_run, expected in (
+            (10, "update_once", 403, False, []),
+            (3802, "create_once", 403, False, []),
+            (3802, "update_once", 404, False, ["cn"]),
+            (3802, "update_once", 403, False, ["cn", "com"]),
+            (3802, "update_once", 403, True, []),
         ):
-            with self.subTest(project_id=project_id, scope=scope, synced_id=synced_id):
+            with self.subTest(project_id=project_id, scope=scope, synced_id=synced_id, dry_run=dry_run):
                 uploads = []
+                previews = []
 
                 def publisher(command, **_):
                     if "profiles" in command:
+                        self.assertFalse(dry_run)
                         result = {"profiles": {"cn": {"scope": scope, "projectId": project_id,
                                                       "crossSiteSync": {"enabled": True}}}}
                     elif "--auto" in command:
@@ -74,6 +91,7 @@ class SubmitArgsTest(unittest.TestCase):
                         result = {"projectId": 3802, "revisionId": 1, "status": "pending",
                                   "crossSiteSync": {"ok": True, "scope": "update_once", "projectId": synced_id}}
                     else:
+                        previews.append(self.value(command, "--profile"))
                         result = {"preview": {
                             "projectId": int(self.value(command, "--project-id")),
                             "fields": {"device_compatibility": "standard",
@@ -81,13 +99,15 @@ class SubmitArgsTest(unittest.TestCase):
                         }}
                     return subprocess.CompletedProcess(command, 0, stdout=json.dumps(result))
 
-                with patch.object(sys, "argv", argv), patch.object(subprocess, "run", side_effect=publisher):
+                with patch.object(sys, "argv", argv + (["--dry-run"] if dry_run else [])), \
+                        patch.object(subprocess, "run", side_effect=publisher):
                     with redirect_stdout(StringIO()):
-                        if expected == ["cn", "com"]:
+                        if dry_run or expected == ["cn", "com"]:
                             self.assertEqual(main(), 0)
                         else:
                             with self.assertRaises(SystemExit):
                                 main()
+                self.assertEqual(previews, ["cn", "com"])
                 self.assertEqual(uploads, expected)
 
 
