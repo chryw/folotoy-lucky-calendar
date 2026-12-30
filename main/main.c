@@ -12,6 +12,7 @@
 #include "key_guard.h"
 #include "lc_almanac.h"
 #include "lc_audio.h"
+#include "lc_battery.h"
 #include "lc_fortune.h"
 #include "lc_format.h"
 #include "lc_nav.h"
@@ -47,7 +48,6 @@ BUNDLED_YEARS(DECLARE_YEAR)
 #undef DECLARE_YEAR
 
 #define DIM_PERCENT 8
-#define BATTERY_REFRESH_US (30LL * 1000 * 1000)
 #define AUTO_SYNC_INTERVAL_S (24 * 3600)
 #define KEY_GUARD_MAX_US (10LL * 1000 * 1000)
 
@@ -80,8 +80,8 @@ static uint32_t s_listen_token;
 static int64_t s_listen_until;
 static volatile bool s_ready;
 
-static int s_battery = -1;
-static int64_t s_battery_at;
+static lc_battery_t s_battery = { .percent = -1 };
+static bool s_battery_polling;
 static int64_t s_last_input_us;
 static bool s_dimmed;
 // Drops the rest of a press that only woke the device (from dim or deep sleep).
@@ -200,7 +200,7 @@ static void render(void)
         .lang = (lc_lang_t)s_prefs.lang,
         .nav = &s_nav,
         .almanac = &s_almanac,
-        .battery = s_battery,
+        .battery = s_battery.percent,
         .tz = s_prefs.tz,
         .brightness = s_prefs.brightness,
         .sleep = s_prefs.sleep,
@@ -524,14 +524,8 @@ static void handle_tick(void)
         cancel_listening();
         redraw = true;
     }
-    if (t - s_battery_at >= BATTERY_REFRESH_US) {
-        s_battery_at = t;
-        int soc = bsp_battery_soc();
-        if (soc != s_battery) {
-            s_battery = soc;
-            redraw = true;
-        }
-    }
+    if (s_battery_polling && t >= s_battery.next_at &&
+        lc_battery_sample(&s_battery, bsp_battery_soc_checked(), t)) redraw = true;
     lc_date_t today;
     int hour = 0, minute = 0;
     bool valid = now(&today, &hour, &minute);
@@ -633,7 +627,12 @@ void app_main(void)
     bool restored = lc_time_restore();
     if (restored) ESP_LOGI(TAG, "clock restored from the last saved time");
 
-    if (bsp_battery_init() == ESP_OK) s_battery = bsp_battery_soc();
+    esp_err_t battery_err = bsp_battery_init();
+    // A startup timeout keeps the gauge handle; it can recover while running.
+    s_battery_polling = battery_err == ESP_OK || battery_err == ESP_ERR_TIMEOUT;
+    if (s_battery_polling) {
+        lc_battery_sample(&s_battery, bsp_battery_soc_checked(), esp_timer_get_time());
+    }
     // The codec sleeps between sound effects; lc_audio wakes it on demand.
     s_audio_ok = bsp_audio_init() == ESP_OK;
     if (s_audio_ok) bsp_audio_sleep();
@@ -649,7 +648,6 @@ void app_main(void)
     load_almanac();
     lc_nav_init(&s_nav);
     bool time_valid = now(&s_last_today, NULL, NULL);
-    s_battery_at = esp_timer_get_time();
     s_last_input_us = esp_timer_get_time();
 
     if (bsp_lvgl_lock(1000)) {

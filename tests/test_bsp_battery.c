@@ -293,6 +293,29 @@ static void test_cold_start_guard(void)
     assert(bsp_battery_soc() == 62 && bsp_battery_mv() == 4000);
 }
 
+static void test_checked_soc(void)
+{
+    reset_device(true, true);
+    assert(bsp_battery_init() == ESP_OK);
+    registers[CW_REG_SOC_H] = 0;
+    registers[CW_REG_VCELL_H] = 0;
+    assert(bsp_battery_soc() == 0 && bsp_battery_soc_checked() == -1);
+    registers[CW_REG_VCELL_H] = 0x20; // 8192 * 312.5 uV = 2560 mV.
+    assert(bsp_battery_soc_checked() == 0);
+    registers[CW_REG_SOC_H] = 62;
+    fail_read_reg = CW_REG_VCELL_H;
+    fail_reads = 1;
+    assert(bsp_battery_soc_checked() == -1);
+    assert(bsp_battery_soc_checked() == 62);
+
+    reset_device(true, true);
+    cold_zero_polls = 1000;
+    assert(bsp_battery_init() == ESP_ERR_TIMEOUT);
+    assert(bsp_battery_soc_checked() == -1);
+    cold_zero_polls = 0;
+    assert(bsp_battery_soc_checked() == 62); // Recovers without another init.
+}
+
 int main(void)
 {
     test_update_and_matching_profiles();
@@ -300,6 +323,7 @@ int main(void)
     test_missing_and_recovery();
     test_soc_and_voltage();
     test_cold_start_guard();
-    puts("CW2017 battery: profile migration/readback, match, faults, retry, SOC/voltage PASS");
+    test_checked_soc();
+    puts("CW2017 battery: profile migration/readback, match, faults, retry, checked SOC/voltage PASS");
     return 0;
 }

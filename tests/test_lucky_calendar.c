@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "lc_almanac.h"
+#include "lc_battery.h"
 #include "lc_calendar.h"
 #include "lc_format.h"
 #include "lc_fortune.h"
@@ -637,6 +638,19 @@ static void test_mic_trigger(void)
     assert(feed_level(&trigger, 1600));
 }
 
+static void test_battery_samples(void)
+{
+    lc_battery_t battery = { .percent = -1 };
+    assert(!lc_battery_sample(&battery, -1, 0));
+    assert(battery.percent == -1 && battery.next_at == LC_BATTERY_RETRY_US);
+    assert(lc_battery_sample(&battery, 0, 5));
+    assert(battery.percent == 0 && battery.next_at == 5 + LC_BATTERY_REFRESH_US);
+    assert(!lc_battery_sample(&battery, -1, 10));
+    assert(battery.percent == 0 && battery.next_at == 10 + LC_BATTERY_RETRY_US);
+    assert(lc_battery_sample(&battery, 62, 20));
+    assert(!lc_battery_sample(&battery, 62, 30));
+}
+
 int main(void)
 {
     lc_almanac_t almanac;
@@ -651,6 +665,7 @@ int main(void)
     test_fortune_nav();
     test_lantern();
     test_mic_trigger();
+    test_battery_samples();
     test_fortunes();
     test_sfx();
     free(files[0]);

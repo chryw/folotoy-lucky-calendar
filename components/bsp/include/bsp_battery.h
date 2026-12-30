@@ -16,5 +16,9 @@ esp_err_t bsp_battery_sleep(void);
 // 剩余电量百分比 0..100;读失败返回 -1。
 int bsp_battery_soc(void);
 
+// 电压不低于 2500 mV 时返回 0..100；电量计重算中的 0 mV、电压读失败等返回 -1。
+// 0% 本身可能是有效读数。
+int bsp_battery_soc_checked(void);
+
 // 电池电压 mV;读失败返回 -1。
 int bsp_battery_mv(void);
